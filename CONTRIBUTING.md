@@ -13,9 +13,15 @@ Don't worry, the process is fully automated! When you open your first Pull Reque
 comment on it with instructions. You will simply need to reply to that comment to sign the agreement. You only have to 
 do this once.
 
-This repository is licensed under the **Apache-2.0**, and your contributions are published under those terms. The 
-optional on-device engine it can talk to, `guard-local-detector`, uses the AGPL-3.0 license and lives in its own 
-repository. This difference is exactly why the local engine is an opt-in extra rather than a standard dependency.
+This repository is licensed under the **Apache-2.0**, and your contributions are published under those terms. That 
+covers both packages it holds:
+
+* `elhio`, the client, in `src/elhio` at the repository root.
+* `elhio-local`, the optional on-device engine, in `packages/elhio-local`. It ships as a package of its own because its 
+model and runtime are heavy, and the client installs it only through the `local` extra.
+
+The two form a [uv workspace](https://docs.astral.sh/uv/concepts/projects/workspaces/) with a single `uv.lock`, and are 
+always released together at the same version.
 
 ## Getting Started
 
@@ -34,9 +40,10 @@ That last command creates a `.venv`, reads `uv.lock`, and installs the runtime a
 they were locked. Nothing else is needed — the test suite is fully mocked, so there is no API key to obtain and no 
 network access at any point.
 
-Note that two things are deliberately left out of that default environment. The local extra is not installed by default 
-because it relies on that separate optional engine. If you need it, see [Working on the local engine](#working-on-the-local-engine).
-The `docs` group is also excluded since it is only used for building documentation.
+Note that two things are deliberately left out of that default environment. The local engine is not installed, so that 
+the client is always tested the way most users install it. If you need it, run `uv sync --all-packages` and see 
+[Working on the local engine](#working-on-the-local-engine). The `docs` group is also excluded since it is only used for 
+building documentation.
 
 ## Branching Strategy
 
@@ -66,9 +73,12 @@ uv run ruff check
 # automatically fix lint issues where possible
 uv run ruff check --fix
 
-# check types (strict mode)
-uv run mypy
+# check types (strict mode), the client and the local engine each with their own settings
+uv run mypy src/
+(cd packages/elhio-local && uv run --no-sync mypy src/)
 ```
+
+Ruff picks up the settings of the package each file belongs to, so one run covers both.
 
 Note that `ruff format` rewraps code but never touches comments or docstrings. If you still see an `E501` error, the 
 long line is inside a comment or docstring and must be split manually.
@@ -99,30 +109,35 @@ pull request, so a missing docstring fails the PR instead of the release:
 ```bash
 uv sync --group docs
 uv run python scripts/build_docs.py --strict
+uv run python scripts/build_docs.py --strict --project packages/elhio-local
 ```
 
-The `scripts/build_docs.py` script is shared with the sibling `guard-local-python` repository. It takes no 
-package-specific arguments by design and reads everything it needs out of `pyproject.toml`. Please keep any changes to 
-this script synchronized across both repositories.
+The script documents one package at a time and reads everything it needs out of that package's `pyproject.toml`. By 
+default it documents the client; `--project` points it at the local engine.
 
 ### Working on the Local Engine
 
-The `local` engine routes through `src/elhio/local.py` to `guard-local-detector`, the optional on-device engine. 
-It is not installed by default, so you will need to install the extra when you need it.
-
-The test suite drives a fake implementing the `LocalEngine` protocol, allowing everything to pass without the engine 
-installed. However, changes to anything the engine interacts with (like `local.py`, the `LocalEngine` protocol, 
-`_adapt`, and the exception mapping) should be checked against the real thing:
+The `local` engine routes through `src/elhio/local.py` to `elhio-local` in `packages/elhio-local`. It is not installed 
+by default, so install both packages of the workspace when you need it:
 
 ```bash
-uv sync --extra local
-uv run pytest tests/test_contract.py tests/test_local.py
+uv sync --all-packages
+
+# the client's tests, now with the real engine installed
+uv run --no-sync pytest
+
+# the engine's own tests, including the contract the client relies on
+uv run --no-sync pytest packages/elhio-local
 ```
 
-The `tests/test_contract.py` file is the conformance suite the two packages share. A plain `uv run pytest` skips it 
-silently when the extra is not installed. Because of this, a green full-suite run does not guarantee you exercised the 
-local engine. If you explicitly name the file, the test runner will loudly warn you if `guard_local` is missing. When 
-you are finished, running `uv sync` returns you to the default environment.
+Run the two suites separately, since both packages name their test folder `tests`. Pass `--no-sync` as long as you 
+want the engine installed, as a plain `uv run` returns the environment to the client alone.
+
+The client's suite drives a fake implementing the `LocalEngine` protocol, allowing everything to pass without the engine 
+installed. However, changes to anything the engine interacts with (like `local.py`, the `LocalEngine` protocol, 
+`_adapt`, and the exception mapping) should be checked against the real thing. The
+`packages/elhio-local/tests/test_contract.py` file pins down what the client expects of the engine, so a change to 
+either side that breaks the other fails there.
 
 ### Testing against a Live API
 
@@ -173,21 +188,20 @@ uv run python scripts/create_prediction.py path/to/photo.jpg --list-only
 This package is mostly a thin, well-typed shell around an HTTP API, but a few things in it are load-bearing in ways that 
 are not obvious from the code.
 
-**`import elhio` must never import `guard_local`.** Because the local engine is optional, `local.py` imports it 
+**`import elhio` must never import `elhio_local`.** Because the local engine is optional, `local.py` imports it 
 lazily inside the call. The `tests/test_local.py` file checks this in a subprocess. An in-process assertion would only 
 report whatever the rest of the test session had already imported.
 
-**Never make `guard-local-detector` a hard dependency.** It must remain an extra. Aside from the licensing differences 
-mentioned earlier, making it a hard dependency would create a circular relationship since the engine has no need for 
-this package.
+**Never make `elhio-local` a hard dependency.** It must remain an extra. Its model and runtime are far heavier than the 
+client, and most users only ever talk to the Elhio API. The engine in turn has no need for the client.
 
-**`tests/test_contract.py` is shared byte-identically with `guard-local-python`.** A diff between the two copies means 
-the contract has changed. It is excluded from `ruff format` and carries its own per-file-ignores entry to preserve this. 
-Please do not reformat it, and if you modify it, be sure to update both copies.
+**Both packages share one version.** A release tag such as `v0.2.0` publishes `elhio` and `elhio-local` together, and 
+the release workflow refuses it unless both `pyproject.toml` files carry that version and the `local` extra pins 
+`elhio-local==0.2.0`. Bump all three together.
 
 **Everything raised must subclass `ElhioError`.** That is the promise our `except` clauses rely on. The engine's own 
 exceptions do not subclass it, so `local.py` translates each one before it escapes using `_map_local_error`. Anything 
-that does not come from `guard_local` propagates untouched. This is intentional, as a bug in the engine should surface 
+that does not come from `elhio_local` propagates untouched. This is intentional, as a bug in the engine should surface 
 exactly as the bug it is.
 
 **The target labels are a public API.** `_adapt` derives each local result's id from `uuid5(namespace, label)`. Renaming a 
@@ -223,7 +237,7 @@ respectful and constructive!
 If you aren't writing code but found a bug or have a feature idea, please open an Issue!
 
 * Provide as much detail as possible, including your Python version, operating system, and `elhio.__version__`. 
-The `guard-local-detector` version matters too, but only for `engine="local"` reports.
+The `elhio-local` version matters too, but only for `engine="local"` reports.
 * For a failed request, include the full traceback, the status code, and the request id. Every `ElhioAPIError` carries 
 one as `.request_id`, taken from the server's `x-request-id` header — it is the single most useful thing in a report, 
 because it lets us find your exact request in our logs.

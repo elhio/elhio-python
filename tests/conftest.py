@@ -4,7 +4,6 @@ Shared fixtures and payload builders for the test suite.
 
 from __future__ import annotations
 
-import importlib.util
 import os
 import struct
 import zlib
@@ -13,14 +12,6 @@ from typing import Any, Dict, List, Optional
 from uuid import UUID, uuid4
 
 import pytest
-
-# `test_contract.py` is shared byte-identically with ../guard-local-python and does a
-# bare `import guard_local` at module scope, so without the [local] extra it fails at
-# collection rather than skipping. The guard has to live out here: editing the file to
-# add one would defeat the point of keeping the two copies identical.
-collect_ignore = []
-if importlib.util.find_spec("guard_local") is None:
-    collect_ignore.append("test_contract.py")
 
 BASE_URL = "https://api.test.invalid"
 API_KEY = "test-key"

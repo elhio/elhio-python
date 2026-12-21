@@ -1,6 +1,6 @@
 <div align="center">
   <h1>
-    <img src="./docs/logo.svg" width="100" alt="Elhio Logo"><br>
+    <img src="https://raw.githubusercontent.com/elhio/elhio-python/main/docs/logo.svg" width="100" alt="Elhio Logo"><br>
     Elhio Python Client
   </h1>
   <p><em>A Python client that lets you integrate content moderation and AI-generated media detection into your applications via the Elhio API or locally</em></p>
@@ -32,8 +32,7 @@ local fallback engine.
 
 ### API Only (Standard)
 
-Installs the lightweight client. Elhio checks all media through its API. This version is entirely Apache 
-2.0 licensed.
+Installs the lightweight client. Elhio checks all media through its API.
 
 ```bash
 pip install elhio
@@ -41,9 +40,9 @@ pip install elhio
 
 ### API + Local (Hybrid)
 
-Installs the client along with the `guard-local-detector` engine. This allows you to process local file paths directly 
-on your hardware with zero network latency.
-*Note: The local engine dependency is licensed under the AGPL-3.0.*
+Installs the client along with the `elhio-local` engine, which lives in 
+[`packages/elhio-local`](https://github.com/elhio/elhio-python/tree/main/packages/elhio-local) of this repository. 
+This lets Elhio check local files directly on your hardware with zero network latency.
 
 ```bash
 pip install "elhio[local]"
@@ -129,18 +128,18 @@ the `.venv`, reads `uv.lock`, and installs everything exactly as it was locked. 
 there is no API key to obtain and no network access at any point.
 
 ```bash
-# set up the environment
+# set up the environment (add --all-packages to also install the local engine)
 uv sync
 
 # run tests
 uv run pytest
 
-# build for production
-uv build
+# build both packages for production
+uv build --all-packages
 ```
 
 The [Contributing Guide](https://github.com/elhio/elhio-python/blob/main/CONTRIBUTING.md) covers the rest: linting and 
-type checking, the documentation build, working against the optional local engine and its shared contract suite, and 
+type checking, the documentation build, working on the local engine in `packages/elhio-local` and its contract suite, and 
 testing end-to-end against a live API.
 
 ## Contributing
@@ -150,5 +149,5 @@ We welcome contributions! Please note that all contributors must sign our automa
 
 ## License
 
-This repository and its corresponding PyPI package are licensed under the Apache v2.0 (Apache-2.0) - see the 
+This repository and its corresponding PyPI packages are licensed under the Apache v2.0 (Apache-2.0) - see the 
 [LICENSE](https://github.com/elhio/elhio-python/blob/main/LICENSE) file for details.

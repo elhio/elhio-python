@@ -1,7 +1,7 @@
 """
 Tests for the optional local-engine wrapper.
 
-The real engine (`guard-local-detector`) is not required here. Everything is driven
+The real engine (`elhio-local`) is not required here. Everything is driven
 through a fake satisfying the `LocalEngine` protocol, so the suite runs without the
 ONNX runtime installed.
 """
@@ -32,26 +32,26 @@ from .conftest import png_bytes
 
 def _stand_in(name: str, *bases: type) -> type:
     """
-    Forge a guard_local exception class without importing the AGPL engine.
+    Forge an elhio_local exception class without importing the engine.
 
     The mapping matches on the MRO by module and class name, so the stand-ins must claim
-    the `guard_local` module to be recognized. Building them here rather than importing
+    the `elhio_local` module to be recognized. Building them here rather than importing
     the real ones allows these tests to run without the `[local]` extra installed.
     """
     klass = type(name, bases or (Exception,), {"__doc__": f"Stand-in for {name}."})
-    klass.__module__ = "guard_local.exceptions"
+    klass.__module__ = "elhio_local.exceptions"
     return klass
 
 
-StandInGuardLocalError = _stand_in("GuardLocalError")
-StandInModelLoadError = _stand_in("ModelLoadError", StandInGuardLocalError)
+StandInElhioLocalError = _stand_in("ElhioLocalError")
+StandInModelLoadError = _stand_in("ModelLoadError", StandInElhioLocalError)
 StandInUnsupportedMediaError = _stand_in(
-    "UnsupportedMediaError", StandInGuardLocalError, ValueError
+    "UnsupportedMediaError", StandInElhioLocalError, ValueError
 )
 StandInMediaDecodeError = _stand_in(
-    "MediaDecodeError", StandInGuardLocalError, ValueError
+    "MediaDecodeError", StandInElhioLocalError, ValueError
 )
-StandInUnknownError = _stand_in("SomeFutureError", StandInGuardLocalError)
+StandInUnknownError = _stand_in("SomeFutureError", StandInElhioLocalError)
 ImpostorModelLoadError = type("ModelLoadError", (Exception,), {})
 
 
@@ -87,7 +87,7 @@ class SyncOnlyRaisingEngine:
 
 
 class FakeEngine:
-    """Minimal stand-in for guard_local.LocalDetectorEngine."""
+    """Minimal stand-in for elhio_local.LocalDetectorEngine."""
 
     def __init__(self, payload=None):
         self.payload = (
@@ -229,12 +229,12 @@ def test_missing_extra_raises_actionable_error(monkeypatch):
     Ensure that missing the local extra package raises an error with installation
     instructions.
     """
-    monkeypatch.setitem(sys.modules, "guard_local", None)
+    monkeypatch.setitem(sys.modules, "elhio_local", None)
     real_import = builtins.__import__
 
     def fake_import(name, *args, **kwargs):
-        if name == "guard_local":
-            raise ImportError("No module named 'guard_local'")
+        if name == "elhio_local":
+            raise ImportError("No module named 'elhio_local'")
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", fake_import)
@@ -252,9 +252,9 @@ def test_broken_install_is_distinguished_from_missing(monkeypatch):
     real_import = builtins.__import__
 
     def fake_import(name, *args, **kwargs):
-        if name == "guard_local":
+        if name == "elhio_local":
             raise ImportError(
-                "cannot import name 'analyze_file' from 'guard_local.engine'"
+                "cannot import name 'analyze_file' from 'elhio_local.engine'"
             )
         return real_import(name, *args, **kwargs)
 
@@ -273,7 +273,7 @@ def test_missing_transitive_dependency_is_reported(monkeypatch):
     real_import = builtins.__import__
 
     def fake_import(name, *args, **kwargs):
-        if name == "guard_local":
+        if name == "elhio_local":
             raise ModuleNotFoundError(
                 "No module named 'onnxruntime'", name="onnxruntime"
             )
@@ -288,13 +288,13 @@ def test_missing_transitive_dependency_is_reported(monkeypatch):
 
 def test_engine_without_factory_reports_upgrade(monkeypatch):
     """
-    Ensure using an older guard_local missing the required entry point prompts the user
+    Ensure using an older elhio_local missing the required entry point prompts the user
     to upgrade.
     """
     import types
 
-    stub = types.ModuleType("guard_local")
-    monkeypatch.setitem(sys.modules, "guard_local", stub)
+    stub = types.ModuleType("elhio_local")
+    monkeypatch.setitem(sys.modules, "elhio_local", stub)
 
     runner = LocalRunner()
     with pytest.raises(
@@ -303,22 +303,21 @@ def test_engine_without_factory_reports_upgrade(monkeypatch):
         runner.analyze(png_bytes())
 
 
-def test_import_elhio_does_not_import_guard_local():
+def test_import_elhio_does_not_import_elhio_local():
     """
-    Verify that merely importing the elhio package never pulls in the AGPL local
-    engine.
+    Verify that merely importing the elhio package never pulls in the local engine.
 
     Checked in a subprocess, not against this process's sys.modules. With the [local]
-    extra installed, test_contract.py imports guard_local at collection time, so an
-    in-process assertion would report whatever the rest of the session did rather than
-    what importing elhio does.
+    extra installed, other tests may import elhio_local, so an in-process assertion
+    would report whatever the rest of the session did rather than what importing elhio
+    does.
     """
     proc = subprocess.run(
         [
             sys.executable,
             "-c",
             "import sys, elhio; "
-            "assert 'guard_local' not in sys.modules, sorted(sys.modules)",
+            "assert 'elhio_local' not in sys.modules, sorted(sys.modules)",
         ],
         capture_output=True,
         text=True,
@@ -438,7 +437,7 @@ MAPPINGS = [
     (StandInUnsupportedMediaError, UnsupportedMediaTypeError),
     (StandInMediaDecodeError, ElhioMediaDecodeError),
     (StandInModelLoadError, ElhioLocalModelError),
-    (StandInGuardLocalError, ElhioLocalEngineError),
+    (StandInElhioLocalError, ElhioLocalEngineError),
     # anything the engine adds later still lands on the catch-all base
     (StandInUnknownError, ElhioLocalEngineError),
 ]
@@ -449,7 +448,7 @@ MAPPING_IDS = [raised.__name__ for raised, _ in MAPPINGS]
 @pytest.mark.parametrize(("raised", "expected"), MAPPINGS, ids=MAPPING_IDS)
 def test_engine_errors_are_mapped(raised, expected):
     """
-    Ensure every internal guard_local failure translates into the correct public
+    Ensure every internal elhio_local failure translates into the correct public
     ElhioError.
     """
     runner = LocalRunner(engine=RaisingEngine(raised("boom")))
@@ -461,7 +460,7 @@ def test_engine_errors_are_mapped(raised, expected):
 @pytest.mark.parametrize(("raised", "expected"), MAPPINGS, ids=MAPPING_IDS)
 async def test_engine_errors_are_mapped_async(raised, expected):
     """
-    Ensure internal guard_local failures translate correctly during async operations.
+    Ensure internal elhio_local failures translate correctly during async operations.
     """
     runner = LocalRunner(engine=RaisingEngine(raised("boom")))
 
@@ -547,13 +546,13 @@ def test_constructor_failures_are_mapped_too(monkeypatch):
     """
     import types
 
-    stub = types.ModuleType("guard_local")
+    stub = types.ModuleType("elhio_local")
 
     def factory(*args, **kwargs):
         raise StandInModelLoadError("no model on disk")
 
     stub.LocalDetectorEngine = factory
-    monkeypatch.setitem(sys.modules, "guard_local", stub)
+    monkeypatch.setitem(sys.modules, "elhio_local", stub)
 
     runner = LocalRunner()
     with pytest.raises(ElhioLocalModelError, match="no model on disk"):

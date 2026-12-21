@@ -9,7 +9,7 @@ against real bytes, where the only thing that matters is that it never raises.
 
 from __future__ import annotations
 
-from guard_local.sources.c2pa import (
+from elhio_local.sources.c2pa import (
     contains_generative_ai_marker,
     detect_ai_generation,
     get_actions,
@@ -19,7 +19,7 @@ from guard_local.sources.c2pa import (
     matches_known_ai_vendor,
     read_manifest_chain,
 )
-from guard_local.sources.c2pa.detectors import (
+from elhio_local.sources.c2pa.detectors import (
     detect_ai_action_description,
     detect_ai_claim_generator,
     detect_ai_digital_source_type,

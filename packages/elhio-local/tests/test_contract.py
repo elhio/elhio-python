@@ -1,5 +1,5 @@
 """
-The contract that the guard-python package depends on.
+The contract that the `elhio` client depends on.
 """
 
 import asyncio
@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Union
 
 import pytest
 
-import guard_local
+import elhio_local
 
 SUPPORTED = [
     "image/jpeg", "image/png", "image/webp", "image/gif",
@@ -39,17 +39,17 @@ PNG = _png()
 
 def test_factory_is_exported_from_the_package_root() -> None:
     """Ensure the local engine can be imported directly from the package root."""
-    assert hasattr(guard_local, "LocalDetectorEngine")
+    assert hasattr(elhio_local, "LocalDetectorEngine")
 
 
 def test_constructs_with_no_arguments() -> None:
     """Ensure a bare constructor call works since the model path environment variable is usually unset."""
-    guard_local.LocalDetectorEngine()
+    elhio_local.LocalDetectorEngine()
 
 
 def test_model_path_is_accepted_positionally(tmp_path: Any) -> None:
     """Verify that the constructor accepts the model path as a positional argument."""
-    sig = inspect.signature(guard_local.LocalDetectorEngine.__init__)
+    sig = inspect.signature(elhio_local.LocalDetectorEngine.__init__)
     first = list(sig.parameters.values())[1]
     assert first.default is not inspect.Parameter.empty
     assert first.kind in (first.POSITIONAL_ONLY, first.POSITIONAL_OR_KEYWORD)
@@ -62,7 +62,7 @@ def test_analyze_takes_bytes_and_a_media_type() -> None:
     It must not require a path or filename because the client has already read the
     source media into memory by the time this is called.
     """
-    raw = guard_local.LocalDetectorEngine().analyze(PNG, "image/png")
+    raw = elhio_local.LocalDetectorEngine().analyze(PNG, "image/png")
 
     entries = raw if isinstance(raw, list) else [raw]
     assert entries and all(isinstance(e, dict) for e in entries)
@@ -71,10 +71,10 @@ def test_analyze_takes_bytes_and_a_media_type() -> None:
 def test_every_entry_has_a_label_and_a_unit_interval_score() -> None:
     """Verify that scores are returned as floats between 0.0 and 1.0.
 
-    This is critical because the Guard client rescales by value. Returning an integer 1
+    This is critical because the Elhio client rescales by value. Returning an integer 1
     would be incorrectly rescaled to 100.
     """
-    raw = guard_local.LocalDetectorEngine().analyze(PNG, "image/png")
+    raw = elhio_local.LocalDetectorEngine().analyze(PNG, "image/png")
 
     for entry in raw if isinstance(raw, list) else [raw]:
         assert isinstance(entry.get("label"), str) and entry["label"]
@@ -91,7 +91,7 @@ def test_labels_are_stable_across_calls() -> None:
     def labels(raw: Union[Dict[str, Any], List[Dict[str, Any]]]) -> List[str]:
         return sorted(e["label"] for e in (raw if isinstance(raw, list) else [raw]))
 
-    engine = guard_local.LocalDetectorEngine()
+    engine = elhio_local.LocalDetectorEngine()
 
     assert labels(engine.analyze(PNG, "image/png")) == labels(engine.analyze(PNG, "image/png"))
 
@@ -104,10 +104,10 @@ def test_every_supported_media_type_is_handled_or_cleanly_rejected(media_type: s
     The client forwards all eight media types to the engine, and the engine must not
     fail opaquely on any of them.
     """
-    engine = guard_local.LocalDetectorEngine()
+    engine = elhio_local.LocalDetectorEngine()
     try:
         engine.analyze(PNG, media_type)
-    except guard_local.GuardLocalError:
+    except elhio_local.ElhioLocalError:
         pass  # an explicit, documented rejection is fine
 
 
@@ -118,7 +118,7 @@ def test_async_entry_point_if_present_is_a_coroutine() -> None:
     This method is optional. If it is absent, the client safely falls back to offloading
     the synchronous work to a background thread.
     """
-    engine = guard_local.LocalDetectorEngine()
+    engine = elhio_local.LocalDetectorEngine()
     analyze_async = getattr(engine, "analyze_async", None)
     if analyze_async is None:
         pytest.skip("sync-only engine; client offloads to a thread")

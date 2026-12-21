@@ -28,18 +28,21 @@ jobs:
         uses: astral-sh/setup-uv@v9.0.0
         with:
           python-version: '3.12'
-      - name: Install dependencies
-        run: uv sync --locked
+      - name: Install both packages with the docs group
+        run: uv sync --locked --all-packages --group docs
       - name: Lint code
-        run: uv run ruff check
+        run: uv run --no-sync ruff check
       - name: Check formatting
-        run: uv run ruff format --check
-      - name: Type check
-        run: uv run mypy src/
-      - name: Install the docs group
-        run: uv sync --locked --group docs
-      - name: Build the documentation
-        run: uv run python scripts/build_docs.py --strict
+        run: uv run --no-sync ruff format --check
+      - name: Type check the client
+        run: uv run --no-sync mypy src/
+      - name: Type check the local detector
+        working-directory: packages/elhio-local
+        run: uv run --no-sync mypy src/
+      - name: Build the documentation of the client
+        run: uv run --no-sync python scripts/build_docs.py --strict
+      - name: Build the documentation of the local detector
+        run: uv run --no-sync python scripts/build_docs.py --strict --project packages/elhio-local
 
   test:
     strategy:
@@ -60,24 +63,18 @@ jobs:
         uses: astral-sh/setup-uv@v9.0.0
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install dependencies
+      # The client alone first: it must work without the local detector installed.
+      - name: Install the client only
         run: uv sync --locked
-      - name: Run unit tests
-        run: uv run pytest -q
-
-  test-contract:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v9.0.0
-        with:
-          python-version: '3.12'
-      - name: Install dependencies with the local extra
-        run: uv sync --locked --extra local
-      - name: Run the shared contract test
-        run: uv run pytest tests/test_contract.py -q
+      - name: Run the client tests without the local detector
+        run: uv run --no-sync pytest -q
+      - name: Install both packages
+        run: uv sync --locked --all-packages
+      - name: Run the client tests with the local detector
+        run: uv run --no-sync pytest -q
+      # Run on its own: both packages name their test folder `tests`.
+      - name: Run the local detector tests, with the contract the client relies on
+        run: uv run --no-sync pytest -q packages/elhio-local
 
   build:
     runs-on: ubuntu-latest
@@ -88,12 +85,30 @@ jobs:
         uses: astral-sh/setup-uv@v9.0.0
         with:
           python-version: '3.12'
-      - name: Build the package
-        run: uv build
-      - name: Import the built wheel in a clean environment
+      - name: Build both packages
+        run: uv build --all-packages
+      - name: Install the client alone in a clean environment
         run: |
-          uv run --no-project --isolated --with dist/*.whl \
-            python -c "import elhio; print(elhio.__version__)"
+          uv run --no-project --isolated --with dist/elhio-*.whl python -c "
+          import importlib.util, elhio
+          assert importlib.util.find_spec('elhio_local') is None, 'the client must not bring the local detector'
+          print('elhio', elhio.__version__)
+          "
+      - name: Install the client with the local detector in a clean environment
+        run: |
+          uv run --no-project --isolated --with dist/elhio-*.whl --with dist/elhio_local-*.whl python -c "
+          import io
+          from PIL import Image
+          import elhio, elhio_local
+          from elhio import ElhioClient
+          buffer = io.BytesIO()
+          Image.new('RGB', (64, 64), (120, 80, 40)).save(buffer, 'PNG')
+          with ElhioClient(engine='local') as client:
+              result = client.analyze(buffer.getvalue())
+          names = [score.target.name for score in result.scores]
+          assert names == ['AI-Generated', 'Violent', 'Explicit'], names
+          print('elhio', elhio.__version__, 'elhio-local', elhio_local.__version__)
+          "
       - name: Upload distributions
         uses: actions/upload-artifact@v7
         with:

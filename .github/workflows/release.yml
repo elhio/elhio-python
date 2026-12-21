@@ -26,20 +26,37 @@ jobs:
         uses: astral-sh/setup-uv@v9.0.0
         with:
           python-version: '3.12'
-      - name: Check the release tag matches the package version
+      - name: Check the release tag matches both packages and the pin between them
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          tag="${TAG#v}"
-          version="$(uv version --short)"
-          if [ "$tag" != "$version" ]; then
-            echo "::error::Release tag '$TAG' does not match the version in pyproject.toml ('$version')."
-            echo "Bump pyproject.toml, or retag the release."
-            exit 1
-          fi
-          echo "Releasing elhio $version"
-      - name: Build the package
-        run: uv build
+          uv run --no-project python - <<'EOF'
+          import os, sys, tomllib
+
+          tag = os.environ["TAG"].removeprefix("v")
+          with open("pyproject.toml", "rb") as handle:
+              client = tomllib.load(handle)["project"]
+          with open("packages/elhio-local/pyproject.toml", "rb") as handle:
+              local = tomllib.load(handle)["project"]
+
+          errors = []
+          if client["version"] != tag:
+              errors.append(f"elhio is at {client['version']}")
+          if local["version"] != tag:
+              errors.append(f"elhio-local is at {local['version']}")
+          pin = f"elhio-local=={tag}"
+          if client["optional-dependencies"]["local"] != [pin]:
+              errors.append(f"elhio[local] requires {client['optional-dependencies']['local']}, not [{pin!r}]")
+
+          if errors:
+              for error in errors:
+                  print(f"::error::Release tag '{os.environ['TAG']}' does not match: {error}.")
+              print("Bump both pyproject.toml files and the pin, or retag the release.")
+              sys.exit(1)
+          print(f"Releasing elhio and elhio-local {tag}")
+          EOF
+      - name: Build both packages
+        run: uv build --all-packages
       - name: Upload distributions
         uses: actions/upload-artifact@v7
         with:
@@ -96,8 +113,10 @@ jobs:
           python-version: '3.12'
       - name: Install the docs group
         run: uv sync --locked --group docs
-      - name: Build the documentation
-        run: uv run python scripts/build_docs.py --strict
+      - name: Build the documentation of both packages
+        run: |
+          uv run --no-sync python scripts/build_docs.py --strict
+          uv run --no-sync python scripts/build_docs.py --strict --project packages/elhio-local
       - name: Upload the documentation to MinIO
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.MINIO_ACCESS_KEY }}
@@ -117,29 +136,31 @@ jobs:
           # variable controls this, so it goes in the runner's throwaway CLI config.
           aws configure set default.s3.addressing_style path
 
-          package="$(uv run python -c "import json; print(json.load(open('docs/docs.json'))['package'])")"
-          version="$(uv run python -c "import json; print(json.load(open('docs/docs.json'))['version'])")"
-          key="docs/${package}/${version}.json"
+          for document in docs/docs.json packages/elhio-local/docs/docs.json; do
+            package="$(uv run --no-sync python -c "import json, sys; print(json.load(open(sys.argv[1]))['package'])" "$document")"
+            version="$(uv run --no-sync python -c "import json, sys; print(json.load(open(sys.argv[1]))['version'])" "$document")"
+            key="docs/${package}/${version}.json"
 
-          # `--endpoint-url` is passed explicitly even though AWS_ENDPOINT_URL_S3 is
-          # normally picked up on its own: that variable needs AWS CLI v2.13+, and a
-          # runner with anything older would silently upload to the real AWS instead.
+            # `--endpoint-url` is passed explicitly even though AWS_ENDPOINT_URL_S3 is
+            # normally picked up on its own: that variable needs AWS CLI v2.13+, and a
+            # runner with anything older would silently upload to the real AWS instead.
 
-          # A released version's documentation is immutable. Re-running a failed
-          # release job must not quietly rewrite what people have already read.
-          if aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3api head-object \
-               --bucket "$BUCKET" --key "$key" >/dev/null 2>&1; then
-            echo "::notice::${key} already exists; leaving it untouched."
-          else
+            # A released version's documentation is immutable. Re-running a failed
+            # release job must not quietly rewrite what people have already read.
+            if aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3api head-object \
+                 --bucket "$BUCKET" --key "$key" >/dev/null 2>&1; then
+              echo "::notice::${key} already exists; leaving it untouched."
+            else
+              aws --endpoint-url "$AWS_ENDPOINT_URL_S3" \
+                s3 cp "$document" "s3://${BUCKET}/${key}" \
+                --content-type application/json \
+                --cache-control "public, max-age=31536000, immutable"
+              echo "Uploaded ${key}"
+            fi
+
             aws --endpoint-url "$AWS_ENDPOINT_URL_S3" \
-              s3 cp docs/docs.json "s3://${BUCKET}/${key}" \
+              s3 cp "$document" "s3://${BUCKET}/docs/${package}/latest.json" \
               --content-type application/json \
-              --cache-control "public, max-age=31536000, immutable"
-            echo "Uploaded ${key}"
-          fi
-
-          aws --endpoint-url "$AWS_ENDPOINT_URL_S3" \
-            s3 cp docs/docs.json "s3://${BUCKET}/docs/${package}/latest.json" \
-            --content-type application/json \
-            --cache-control "no-cache"
-          echo "Updated docs/${package}/latest.json"
+              --cache-control "no-cache"
+            echo "Updated docs/${package}/latest.json"
+          done

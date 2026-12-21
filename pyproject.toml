@@ -1,6 +1,6 @@
 [project]
 name = "elhio"
-version = "0.0.2"
+version = "0.1.0"
 description = "A Python client that lets you integrate content moderation and AI-generated media detection into your applications via the Elhio API or locally"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -42,7 +42,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-local = ["guard-local-detector>=0.0.2"]
+# pinned to the version of this release: the two packages are released together
+local = ["elhio-local==0.1.0"]
 
 [project.urls]
 Homepage = "https://elhio.com/"
@@ -64,12 +65,22 @@ docs = [
     "tomli>=2.0.0; python_version < '3.11'",
 ]
 
+[tool.uv.workspace]
+members = ["packages/elhio-local"]
+
+[tool.uv.sources]
+elhio-local = { workspace = true }
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/elhio"]
+
+[tool.hatch.build.targets.sdist]
+# the local detector is a package of its own and ships in its own sdist
+exclude = ["/packages", "/tmp", "/.idea", "/dist"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -84,7 +95,6 @@ target-version = "py310"
 [tool.ruff.format]
 docstring-code-format = true
 docstring-code-line-length = 72
-exclude = ["tests/test_contract.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "D"]
@@ -103,7 +113,6 @@ convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D"]
-"tests/test_contract.py" = ["D", "E501", "I001", "SIM105"]
 "scripts/**" = ["D101", "D102", "D103", "D107"]
 
 [tool.mypy]
@@ -111,7 +120,7 @@ packages = ["elhio"]
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["guard_local", "guard_local.*"]
+module = ["elhio_local", "elhio_local.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

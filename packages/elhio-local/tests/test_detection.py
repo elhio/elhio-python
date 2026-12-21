@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from guard_local.detection import (
+from elhio_local.detection import (
     AI_GENERATED,
     CATEGORIES,
     DETECTION_THRESHOLDS,
@@ -191,13 +191,13 @@ class TestSourceProtocol:
     """
 
     def test_all_three_sources_satisfy_the_protocol(self) -> None:
-        from guard_local.sources import C2paSource, MetadataSource, ModelSource, Source
+        from elhio_local.sources import C2paSource, MetadataSource, ModelSource, Source
 
         for source in (C2paSource(), MetadataSource(), ModelSource()):
             assert isinstance(source, Source)
 
     def test_every_source_names_itself_as_its_matches_do(self) -> None:
-        from guard_local.sources import C2paSource, MetadataSource, ModelSource
+        from elhio_local.sources import C2paSource, MetadataSource, ModelSource
 
         names = [
             source.name for source in (C2paSource(), MetadataSource(), ModelSource())
@@ -206,7 +206,7 @@ class TestSourceProtocol:
         assert names == ["c2pa", "metadata", "model"]
 
     def test_every_source_answers_with_results_keyed_by_category(self) -> None:
-        from guard_local.sources import C2paSource, MetadataSource, ModelSource
+        from elhio_local.sources import C2paSource, MetadataSource, ModelSource
 
         from .conftest import png_bytes
 

@@ -8,10 +8,14 @@ API under a schema this repository owns rather than the internal Griffe model. T
 avoids issues with internal details that change between Griffe versions. It processes
 the names in the package `__all__` attribute and their public members.
 
+It documents one package of the workspace: the `elhio` client at the repository root by
+default, or another one with `--project`.
+
 Example:
     ```bash
     uv sync --group docs
     uv run python scripts/build_docs.py --strict
+    uv run python scripts/build_docs.py --strict --project packages/elhio-local
     ```
 """
 
@@ -46,21 +50,23 @@ EXAMPLE_KINDS = frozenset({"example", "examples"})
 
 ROOT = Path(__file__).resolve().parent.parent
 
-#: Where the document lands unless `--output` says otherwise. Relative to the repository
-#: root, so the command works from any directory.
-DEFAULT_OUTPUT = ROOT / "docs" / "docs.json"
+#: Where the document lands in the documented project unless `--output` says otherwise.
+DEFAULT_OUTPUT = Path("docs") / "docs.json"
 
 
-def read_project() -> Tuple[str, str, str, Path]:
+def read_project(project_dir: Path) -> Tuple[str, str, str, Path]:
     """
     Read the distribution name, version, import name, and source root.
+
+    Args:
+        project_dir: The directory holding the package's `pyproject.toml`.
 
     Returns:
         The distribution name, the version, the import name, and the directory to hand
         Griffe as a search path. The import name is derived from the wheel package
         declaration rather than guessed from the distribution name.
     """
-    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    data = tomllib.loads((project_dir / "pyproject.toml").read_text(encoding="utf-8"))
     project = data["project"]
     packages = data["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"]
     if len(packages) != 1:
@@ -69,7 +75,7 @@ def read_project() -> Tuple[str, str, str, Path]:
             f"found {packages!r}. This script documents a single package."
         )
     search_path, _, import_name = packages[0].rpartition("/")
-    return project["name"], project["version"], import_name, ROOT / search_path
+    return project["name"], project["version"], import_name, project_dir / search_path
 
 
 def load_package(import_name: str, search_path: Path) -> Any:
@@ -692,15 +698,18 @@ def check(documented: Dict[str, Any], problems: List[str], gaps: List[str]) -> N
         check(member, problems, gaps)
 
 
-def build() -> Tuple[Dict[str, Any], List[str], List[str]]:
+def build(project_dir: Path) -> Tuple[Dict[str, Any], List[str], List[str]]:
     """
     Build the entire document.
+
+    Args:
+        project_dir: The directory holding the package's `pyproject.toml`.
 
     Returns:
         The document, the hard problems that fail the strict check, and the advisory
         gaps that are only ever reported.
     """
-    name, package_version, import_name, search_path = read_project()
+    name, package_version, import_name, search_path = read_project(project_dir)
     package = load_package(import_name, search_path)
 
     exports = package.exports or sorted(package.members)
@@ -750,10 +759,16 @@ def build() -> Tuple[Dict[str, Any], List[str], List[str]]:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     parser.add_argument(
+        "--project",
+        type=Path,
+        default=Path("."),
+        help="the package to document, relative to the repository root (default: .)",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
-        default=DEFAULT_OUTPUT,
-        help=f"where to write the JSON document (default: {DEFAULT_OUTPUT})",
+        default=None,
+        help=f"where to write the JSON document (default: <project>/{DEFAULT_OUTPUT})",
     )
     parser.add_argument(
         "--strict",
@@ -770,15 +785,18 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    documented, problems, gaps = build()
+    # Relative to the repository root, so the command works from any directory.
+    project_dir = (ROOT / args.project).resolve()
+    output = args.output or project_dir / DEFAULT_OUTPUT
+    documented, problems, gaps = build(project_dir)
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(
         json.dumps(documented, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
     # The default is an absolute path so the command works from any directory; report it
     # relative to the repository so the log line stays readable.
-    written = args.output.resolve()
+    written = output.resolve()
     if written.is_relative_to(ROOT):
         written = written.relative_to(ROOT)
     print(

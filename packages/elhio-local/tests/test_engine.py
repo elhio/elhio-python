@@ -9,14 +9,14 @@ from typing import Any
 
 import pytest
 
-from guard_local import LocalDetectorEngine
-from guard_local.exceptions import (
-    GuardLocalError,
+from elhio_local import LocalDetectorEngine
+from elhio_local.exceptions import (
+    ElhioLocalError,
     MediaDecodeError,
     ModelLoadError,
     UnsupportedMediaError,
 )
-from guard_local.targets import SUPPORTED_MEDIA_TYPES, TARGETS
+from elhio_local.targets import SUPPORTED_MEDIA_TYPES, TARGETS
 
 from .conftest import jpeg_bytes, png_bytes, png_with_text
 
@@ -111,7 +111,7 @@ class TestAnalyze:
         them. Because of this, offering a PNG as a video must still raise a
         catchable exception rather than failing silently or opaquely.
         """
-        with contextlib.suppress(GuardLocalError):
+        with contextlib.suppress(ElhioLocalError):
             engine.analyze(png_bytes(), media_type)
 
 
@@ -134,7 +134,7 @@ class TestVideo:
         self, mp4: Any, monkeypatch: Any
     ) -> None:
         seen = {}
-        import guard_local.sources.model.source as source_module
+        import elhio_local.sources.model.source as source_module
 
         real = source_module.load_frames
 

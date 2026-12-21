@@ -15,13 +15,13 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from guard_local.detection import CATEGORIES, CategoryResult
-from guard_local.exceptions import (
+from elhio_local.detection import CATEGORIES, CategoryResult
+from elhio_local.exceptions import (
     MediaDecodeError,
     ModelLoadError,
     UnsupportedMediaError,
 )
-from guard_local.sources.model import (
+from elhio_local.sources.model import (
     IMAGE_SIZE,
     ModelSession,
     ModelSource,
@@ -29,7 +29,7 @@ from guard_local.sources.model import (
     load_frames,
     to_tensor,
 )
-from guard_local.sources.model.source import _sigmoid
+from elhio_local.sources.model.source import _sigmoid
 
 from .conftest import (
     exif_rotated_jpeg,
@@ -233,17 +233,17 @@ class TestVideoFrames:
 
 class TestSessionResolution:
     def test_the_bundled_model_is_used_by_default(self, monkeypatch: Any) -> None:
-        monkeypatch.delenv("GUARD_LOCAL_MODEL_PATH", raising=False)
+        monkeypatch.delenv("ELHIO_LOCAL_MODEL_PATH", raising=False)
 
         path = ModelSession().resolve_path()
 
         assert path.endswith("model_fp16.onnx")
-        assert "guard_local" in path
+        assert "elhio_local" in path
 
     def test_the_environment_variable_is_honoured(self, monkeypatch: Any) -> None:
         """Ensure standalone users get the same configuration knob the client uses."""
         bundled = ModelSession()._bundled_model_path()
-        monkeypatch.setenv("GUARD_LOCAL_MODEL_PATH", bundled)
+        monkeypatch.setenv("ELHIO_LOCAL_MODEL_PATH", bundled)
 
         assert ModelSession().resolve_path() == bundled
 
@@ -251,7 +251,7 @@ class TestSessionResolution:
         self, monkeypatch: Any, tmp_path: Any
     ) -> None:
         bundled = ModelSession()._bundled_model_path()
-        monkeypatch.setenv("GUARD_LOCAL_MODEL_PATH", str(tmp_path / "ignored.onnx"))
+        monkeypatch.setenv("ELHIO_LOCAL_MODEL_PATH", str(tmp_path / "ignored.onnx"))
 
         assert ModelSession(bundled).resolve_path() == bundled
 
@@ -266,9 +266,9 @@ class TestSessionResolution:
     def test_a_missing_environment_path_names_where_it_came_from(
         self, monkeypatch: Any, tmp_path: Any
     ) -> None:
-        monkeypatch.setenv("GUARD_LOCAL_MODEL_PATH", str(tmp_path / "absent.onnx"))
+        monkeypatch.setenv("ELHIO_LOCAL_MODEL_PATH", str(tmp_path / "absent.onnx"))
 
-        with pytest.raises(ModelLoadError, match=r"\$GUARD_LOCAL_MODEL_PATH"):
+        with pytest.raises(ModelLoadError, match=r"\$ELHIO_LOCAL_MODEL_PATH"):
             ModelSession().resolve_path()
 
     def test_the_session_is_built_once_and_reused(self) -> None:
@@ -327,7 +327,7 @@ class TestModelSource:
             seen.append(max_frames)
             return [Image.new("RGB", (8, 8))]
 
-        monkeypatch.setattr("guard_local.sources.model.source.load_frames", spy)
+        monkeypatch.setattr("elhio_local.sources.model.source.load_frames", spy)
         ModelSource(video_frames=16).analyze(png_bytes(), "image/png")
 
         assert seen == [1]

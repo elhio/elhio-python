@@ -13,8 +13,8 @@ from typing import Any
 
 import pytest
 
-from guard_local.detection import AI_GENERATED, EXPLICIT, VIOLENT
-from guard_local.sources.metadata import (
+from elhio_local.detection import AI_GENERATED, EXPLICIT, VIOLENT
+from elhio_local.sources.metadata import (
     collect_camera_evidence,
     detect_metadata_signals,
     extract_image_metadata,
@@ -338,7 +338,7 @@ class TestCameraEvidence:
         Any one field is guessable and forgeable; two independent ones are what turn
         it into evidence.
         """
-        from guard_local.sources.metadata import CameraEvidence
+        from elhio_local.sources.metadata import CameraEvidence
 
         assert has_strong_camera_evidence(CameraEvidence(*flags)) is expected
 

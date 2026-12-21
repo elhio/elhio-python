@@ -11,8 +11,8 @@ action. A `ElhioConflictError` usually means the action was already done, which 
 often benign, while a `ElhioPaymentRequiredError` needs human intervention.
 
 The on-device engine forms a third family under `ElhioLocalEngineError`. The
-`guard-local-detector` package raises its own hierarchy rooted at
-`guard_local.GuardLocalError`, which does not derive from anything in this package. The
+`elhio-local` package raises its own hierarchy rooted at
+`elhio_local.ElhioLocalError`, which does not derive from anything in this package. The
 `elhio.local` module translates each of those errors into the appropriate
 `ElhioLocalEngineError` subclass before it reaches a caller. This keeps the promise
 that `except ElhioError` will catch everything this client can raise regardless of which
@@ -351,7 +351,7 @@ class ElhioLocalEngineError(ElhioError):
     """
     The on-device engine failed.
 
-    Every failure raised by `guard-local-detector` is translated into this class or one
+    Every failure raised by `elhio-local` is translated into this class or one
     of its subclasses before it leaves `LocalRunner`. The engine's own exceptions do not
     derive from `ElhioError`. Without translation, a caller writing `except ElhioError`
     would catch every API failure but miss every local one.

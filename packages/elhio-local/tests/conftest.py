@@ -160,6 +160,6 @@ def webm() -> bytes:
 @pytest.fixture(scope="session")
 def engine():
     """Provide one detection engine instance for the entire test session."""
-    from guard_local import LocalDetectorEngine
+    from elhio_local import LocalDetectorEngine
 
     return LocalDetectorEngine()

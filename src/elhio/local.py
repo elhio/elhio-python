@@ -1,13 +1,13 @@
 """
 Wrapper around the optional on-device detection engine.
 
-The engine itself lives in a separate repo and ships as the `guard-local-detector`
-package (import name `guard_local`). This package is AGPL-3.0 licensed. It is therefore
-an opt-in extra and is imported lazily inside the call. Importing `elhio` must
+The engine lives in `packages/elhio-local` of this repository and ships as the
+`elhio-local` package (import name `elhio_local`). Its model and runtime are heavy, so
+it is an opt-in extra and is imported lazily inside the call. Importing `elhio` must
 never require it.
 
 This module manages the adaptation from the engine's raw output to `DetectionResult`.
-This ensures the rest of the package never touches `guard_local` types.
+This ensures the rest of the package never touches `elhio_local` types.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ _LOCAL_VERDICTS: Dict[str, Tuple[str, str]] = {
     "Explicit": ("Explicit", "Safe"),
 }
 
-#: Maps the exception name from `guard_local.exceptions` to the `ElhioError` raised in
+#: Maps the exception name from `elhio_local.exceptions` to the `ElhioError` raised in
 #: its place. The engine's hierarchy derives from nothing here, so without this map an
 #: `except ElhioError` would miss every local failure. `UnsupportedMediaError` maps onto
 #: the type the API path already raises for the same mistake, rather than a local-only
@@ -69,7 +69,7 @@ _LOCAL_ERROR_MAP: Dict[str, Type[ElhioError]] = {
     "UnsupportedMediaError": UnsupportedMediaTypeError,
     "MediaDecodeError": ElhioMediaDecodeError,
     "ModelLoadError": ElhioLocalModelError,
-    "GuardLocalError": ElhioLocalEngineError,
+    "ElhioLocalError": ElhioLocalEngineError,
 }
 
 
@@ -78,7 +78,7 @@ def _map_local_error(exc: BaseException) -> Optional[ElhioError]:
     Find the `ElhioError` standing in for an engine exception.
 
     This matches on the MRO by module and class name rather than with `isinstance`.
-    Importing `guard_local` to get the classes would break the lazy-import guarantee for
+    Importing `elhio_local` to get the classes would break the lazy-import guarantee for
     every caller who never asked for the local engine. It would also stop the tests that
     drive fakes.
 
@@ -87,14 +87,14 @@ def _map_local_error(exc: BaseException) -> Optional[ElhioError]:
 
     Returns:
         The replacement exception to raise, or `None` when `exc` did not come from
-        `guard_local` and should propagate untouched. MRO order ensures the most
+        `elhio_local` and should propagate untouched. MRO order ensures the most
         specific match wins, so a `MediaDecodeError` resolves before its
-        `GuardLocalError` base class.
+        `ElhioLocalError` base class.
     """
     for klass in type(exc).__mro__:
         # Name alone is too weak. If an engine re-raises some other library's
         # ModelLoadError, it must not be relabelled as ours
-        if klass.__module__.split(".")[0] != "guard_local":
+        if klass.__module__.split(".")[0] != "elhio_local":
             continue
         target = _LOCAL_ERROR_MAP.get(klass.__name__)
         if target is not None:
@@ -113,7 +113,7 @@ def _mapped_local_errors() -> Iterator[None]:
     Raises:
         ElhioLocalEngineError: Or one of its subclasses in place of the engine's own
             exception, which is kept as `__cause__`. Anything not raised by
-            `guard_local` propagates unchanged. A bug in the engine should surface as
+            `elhio_local` propagates unchanged. A bug in the engine should surface as
             the bug it is rather than being disguised as a client error.
     """
     try:
@@ -129,7 +129,7 @@ class LocalEngine(Protocol):
     """
     The contract this package expects of the local engine.
 
-    `guard-local-detector` is still in development. Coding against this protocol
+    `elhio-local` is still in development. Coding against this protocol
     keeps the adapter stable while that repo settles. It also lets the tests
     substitute a fake engine so they can run without the ONNX runtime installed.
     """
@@ -179,16 +179,16 @@ def _load_engine(model_path: Optional[str] = None) -> Any:
             is unhelpful advice if it is already installed.
     """
     try:
-        import guard_local
+        import elhio_local
     except ModuleNotFoundError as exc:
         # engine package itself is absent: the common case, fixed by the extra
-        if exc.name == "guard_local":
+        if exc.name == "elhio_local":
             raise LocalEngineNotInstalledError(
                 f"{_INSTALL_HINT}\n\n(original error: {exc})"
             ) from exc
         # something the engine depends on is missing: its install is incomplete
         raise LocalEngineNotInstalledError(
-            f"guard-local-detector is installed but its dependency {exc.name!r} is "
+            f"elhio-local is installed but its dependency {exc.name!r} is "
             f"not. Reinstall it with: "
             f'pip install --force-reinstall "elhio[local]"'
             f"\n\n(original error: {exc})"
@@ -196,15 +196,15 @@ def _load_engine(model_path: Optional[str] = None) -> Any:
     except ImportError as exc:
         # package exists but failed to import
         raise LocalEngineNotInstalledError(
-            "guard-local-detector is installed but could not be imported. "
+            "elhio-local is installed but could not be imported. "
             f'Reinstall it with: pip install --force-reinstall "elhio[local]"'
             f"\n\n(original error: {exc})"
         ) from exc
 
-    factory = getattr(guard_local, "LocalDetectorEngine", None)
+    factory = getattr(elhio_local, "LocalDetectorEngine", None)
     if factory is None:
         raise LocalEngineNotInstalledError(
-            "The installed guard-local-detector does not expose LocalDetectorEngine. "
+            "The installed elhio-local does not expose LocalDetectorEngine. "
             "Upgrade it with: pip install --upgrade 'elhio[local]'"
         )
     return factory(model_path) if model_path is not None else factory()
