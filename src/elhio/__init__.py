@@ -11,8 +11,8 @@ from elhio import ElhioClient
 
 with ElhioClient(api_key="...", space_id="...") as client:
     result = client.analyze("photo.jpg")
-    for item in result.results:
-        print(item.label, item.score)
+    for score in result.scores:
+        print(score.target.name, score.label, score.score)
 ```
 """
 
@@ -50,16 +50,19 @@ from .models import (
     Engine,
     MediaCategory,
     MediaType,
+    OverlayRenderStatus,
     Page,
     Prediction,
     PredictionCreateResponse,
     PredictionDetail,
     PredictionOrder,
+    PredictionOverlay,
+    PredictionOverlayRef,
     PredictionPage,
-    PredictionResult,
-    PredictionResultItem,
+    PredictionScore,
     PredictionStatus,
     PredictionStatusResponse,
+    PredictionTargetRef,
     Predictor,
     PredictorOrder,
     PredictorPage,
@@ -81,7 +84,6 @@ from .models import (
     SpaceOrder,
     SpacePage,
     SpaceStatus,
-    SpaceThresholds,
     Target,
     TargetOrder,
     TargetPage,
@@ -150,11 +152,14 @@ __all__ = [
     "PredictionCreateResponse",
     "PredictionDetail",
     "PredictionOrder",
+    "PredictionOverlay",
+    "PredictionOverlayRef",
     "PredictionPage",
-    "PredictionResult",
-    "PredictionResultItem",
+    "PredictionScore",
     "PredictionStatus",
     "PredictionStatusResponse",
+    "PredictionTargetRef",
+    "OverlayRenderStatus",
     "DetectionMatch",
     "DetectionResult",
     "Engine",
@@ -184,7 +189,6 @@ __all__ = [
     "SpaceOrder",
     "SpacePage",
     "SpaceStatus",
-    "SpaceThresholds",
     "Target",
     "TokenEstimate",
     "TargetOrder",

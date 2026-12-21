@@ -33,6 +33,11 @@ USER_ID = UUID("77777777-7777-7777-7777-777777777777")
 RUNNER_ID = UUID("88888888-8888-8888-8888-888888888888")
 REACTION_ID = UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 SHARE_ID = UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+RENDER_ID = UUID("cccccccc-cccc-cccc-cccc-cccccccccccc")
+OVERLAY_ID = UUID("dddddddd-dddd-dddd-dddd-dddddddddddd")
+HEATMAP_URL = "https://cdn.elhio.com/renders/heatmap.png?signature=abc"
+MEDIA_URL = "https://cdn.elhio.com/media/abc.jpg?signature=abc"
+PICTURE_URL = "https://cdn.elhio.com/shares/abc.jpg?signature=abc"
 UPLOAD_URL = "https://s3.test.invalid/bucket"
 
 
@@ -109,22 +114,55 @@ def status_response(status: str = "completed", **overrides: Any) -> Dict[str, An
     return payload
 
 
+def score_entry(
+    target_id: Any = TARGET_ID, score: int = 87, **overrides: Any
+) -> Dict[str, Any]:
+    """Build one PredictionScorePublic, by default a strong deepfake verdict."""
+    payload: Dict[str, Any] = {
+        "target": {
+            "id": str(target_id),
+            "name": "Deepfake",
+            "description": "Detects synthetic media",
+        },
+        "score": score,
+        "label": "AI-generated or manipulated",
+        "description": "Likely synthetic",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def overlay_entry(**overrides: Any) -> Dict[str, Any]:
+    """Build one PredictionOverlayPublic, by default a completed heatmap."""
+    payload: Dict[str, Any] = {
+        "render_id": str(RENDER_ID),
+        "status": "completed",
+        "overlay": {
+            "id": str(OVERLAY_ID),
+            "code": "heatmap",
+            "name": "Heatmap",
+            "description": "Where the predictor looked",
+        },
+        "output_url": HEATMAP_URL,
+        "drawn": True,
+        "info": None,
+        "info_url": None,
+    }
+    payload.update(overrides)
+    return payload
+
+
 def detail_response(
     status: str = "completed",
-    results: Optional[List[Dict[str, Any]]] = None,
+    scores: Optional[List[Dict[str, Any]]] = None,
+    overlays: Optional[List[Dict[str, Any]]] = None,
     **overrides: Any,
 ) -> Dict[str, Any]:
     """Build a mock detailed response for a prediction."""
-    if results is None:
-        results = [
-            {
-                "target_id": str(TARGET_ID),
-                "score": 87,
-                "label": "Deepfake",
-                "description": "Likely synthetic",
-                "media_url": None,
-            }
-        ]
+    if scores is None:
+        scores = [score_entry()]
+    if overlays is None:
+        overlays = [overlay_entry()]
     payload: Dict[str, Any] = {
         "id": str(PREDICTION_ID),
         "status": status,
@@ -140,7 +178,10 @@ def detail_response(
         "media_type": "image/png",
         "media_size": 1024,
         "payed_tokens": 1,
-        "result_payload": {"results": results},
+        "media_url": MEDIA_URL,
+        "scores": scores,
+        "overlays": overlays,
+        "media_expires_at": None,
         "space_name": "Test Space",
         "lab_name": None,
         "predictor_name": "default",
@@ -166,8 +207,12 @@ def space_response(**overrides: Any) -> Dict[str, Any]:
         "is_public": False,
         "user_id": None,
         "user_name": None,
+        "user_handle": None,
+        "user_avatar_url": None,
         "organization_id": str(ORG_ID),
         "organization_name": "Test Org",
+        "organization_handle": "test-org",
+        "organization_logo_url": None,
         "predictor_id": str(PREDICTOR_ID),
         "predictor_name": "default",
         "enabled_media": ["image", "video"],
@@ -225,6 +270,7 @@ def reaction_response(**overrides: Any) -> Dict[str, Any]:
         "is_positive": True,
         "key_value": None,
         "description": None,
+        "media_kept": True,
     }
     payload.update(overrides)
     return payload
@@ -238,6 +284,7 @@ def runner_response(**overrides: Any) -> Dict[str, Any]:
         "deployment": "managed",
         "created_at": _now(),
         "terminated_at": None,
+        "last_heartbeat_at": None,
         "name": "runner-1",
         "slug": "runner-1",
         "url_id": "run123",
@@ -260,16 +307,9 @@ def share_response(**overrides: Any) -> Dict[str, Any]:
         "target_id": str(TARGET_ID),
         "expires_in": 7,
         "share_url": "https://elhio.com/s/abc123",
-        "media_url": "https://cdn.elhio.com/media/abc.jpg",
-        "target_name": "Deepfake",
         "space_name": "Test Space",
-        "result": {
-            "target_id": str(TARGET_ID),
-            "score": 87,
-            "label": "Deepfake",
-            "description": "Likely synthetic",
-            "media_url": None,
-        },
+        "picture_url": PICTURE_URL,
+        "score": score_entry(),
     }
     payload.update(overrides)
     return payload
@@ -289,17 +329,17 @@ def space_detail_response(**overrides: Any) -> Dict[str, Any]:
         "is_public": False,
         "user_id": None,
         "user_name": None,
+        "user_handle": None,
         "organization_id": str(ORG_ID),
         "organization_name": "Test Org",
+        "organization_handle": "test-org",
         "predictor_id": str(PREDICTOR_ID),
         "predictor_name": "default",
         "predictor_multiplier": 3,
         "max_media_size": 52428800,
         "enabled_media": ["image", "video"],
         "enabled_targets": [target_response()],
-        "target_thresholds": [
-            {"target_id": str(TARGET_ID), "blur_threshold": 50, "hide_threshold": 80}
-        ],
+        "dedicated_runner_ids": [],
     }
     payload.update(overrides)
     return payload

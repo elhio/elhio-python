@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import contextmanager
-from typing import Any, Dict, Iterator, List, Optional, Protocol, Type, Union
+from typing import Any, Dict, Iterator, List, Optional, Protocol, Tuple, Type, Union
 from uuid import UUID, uuid5
 
 from pydantic import ValidationError
@@ -33,7 +33,8 @@ from .models import (
     DetectionResult,
     Engine,
     MediaType,
-    PredictionResultItem,
+    PredictionScore,
+    PredictionTargetRef,
 )
 
 __all__ = ["LocalEngine", "LocalRunner"]
@@ -48,6 +49,16 @@ _INSTALL_HINT = (
 #: have no server-assigned target IDs, so we derive them from the label. A fixed
 #: namespace keeps them reproducible across processes and releases.
 _LOCAL_TARGET_NAMESPACE = UUID("6f9619ff-8b86-d011-b42d-00c04fc964ff")
+
+#: The verdict a local score carries, keyed by target name: what the engine found, and
+#: what it did not. The engine only decides whether a target is detected, so these are
+#: the API's own verdicts where it has a matching one and the target name otherwise. The
+#: API grades violent and explicit media in levels the engine cannot tell apart.
+_LOCAL_VERDICTS: Dict[str, Tuple[str, str]] = {
+    "AI-Generated": ("AI-generated or manipulated", "Authentic"),
+    "Violent": ("Violent", "Safe"),
+    "Explicit": ("Explicit", "Safe"),
+}
 
 #: Maps the exception name from `guard_local.exceptions` to the `ElhioError` raised in
 #: its place. The engine's hierarchy derives from nothing here, so without this map an
@@ -248,12 +259,32 @@ def _matches(value: Any) -> Optional[List[DetectionMatch]]:
     return matches
 
 
-def _adapt(raw: Any) -> List[PredictionResultItem]:
+def _verdict(name: str, detected: Optional[bool]) -> str:
     """
-    Turn raw engine output into the items the Elhio API returns.
+    Phrase the engine's decision on one target as the API phrases its verdict.
+
+    Args:
+        name: The target name the engine reported.
+        detected: Whether the engine found the target, or `None` when it did not say.
+
+    Returns:
+        The verdict for a target the engine knows, and the target name otherwise or
+        when the engine did not decide.
+    """
+    verdicts = _LOCAL_VERDICTS.get(name)
+    if verdicts is None or detected is None:
+        return name
+    return verdicts[0] if detected else verdicts[1]
+
+
+def _adapt(raw: Any) -> List[PredictionScore]:
+    """
+    Turn raw engine output into the scores the Elhio API returns.
 
     This function accepts either a single mapping or a sequence of them because the
-    engine output shape is not yet frozen. The `detected` and `matches` fields are
+    engine output shape is not yet frozen. The engine reports the target under
+    `label`, which becomes the score's `target`, and its decision under `detected`,
+    which becomes the verdict in `label`. The `detected` and `matches` fields are
     carried through when the engine reports them and left as `None` when it does not,
     matching the behavior of the API path.
 
@@ -261,42 +292,42 @@ def _adapt(raw: Any) -> List[PredictionResultItem]:
         raw: The raw output returned by the engine.
 
     Returns:
-        A list of standardized `PredictionResultItem` objects.
+        A list of standardized `PredictionScore` objects.
     """
     if raw is None:
         return []
     entries = raw if isinstance(raw, (list, tuple)) else [raw]
 
-    items: List[PredictionResultItem] = []
+    scores: List[PredictionScore] = []
     for entry in entries:
         if not isinstance(entry, dict):
             continue
-        label = str(entry.get("label") or entry.get("status") or "unknown")
+        name = str(entry.get("label") or entry.get("status") or "unknown")
         # the engine may still name it `task_id`, the API's name before the rename
         raw_target_id = entry.get("target_id") or entry.get("task_id")
         try:
             target_id = (
                 UUID(str(raw_target_id))
                 if raw_target_id
-                else uuid5(_LOCAL_TARGET_NAMESPACE, label)
+                else uuid5(_LOCAL_TARGET_NAMESPACE, name)
             )
         except ValueError:
-            target_id = uuid5(_LOCAL_TARGET_NAMESPACE, label)
+            target_id = uuid5(_LOCAL_TARGET_NAMESPACE, name)
 
-        detected = entry.get("detected")
-        items.append(
-            PredictionResultItem(
-                target_id=target_id,
+        raw_detected = entry.get("detected")
+        detected = raw_detected if isinstance(raw_detected, bool) else None
+        scores.append(
+            PredictionScore(
+                target=PredictionTargetRef(
+                    id=target_id, name=name, description=entry.get("description")
+                ),
                 score=_score_to_int(entry.get("score")),
-                label=label,
-                description=entry.get("description"),
-                media_key=entry.get("media_key"),
-                media_url=entry.get("media_url"),
-                detected=detected if isinstance(detected, bool) else None,
+                label=_verdict(name, detected),
+                detected=detected,
                 matches=_matches(entry.get("matches")),
             )
         )
-    return items
+    return scores
 
 
 class LocalRunner:
@@ -372,7 +403,7 @@ class LocalRunner:
             engine = self._ensure_engine()
             raw = engine.analyze(data, resolved_type.value)
         return DetectionResult(
-            engine=Engine.LOCAL, results=_adapt(raw), prediction_id=None
+            engine=Engine.LOCAL, scores=_adapt(raw), prediction_id=None
         )
 
     async def analyze_async(
@@ -419,5 +450,5 @@ class LocalRunner:
                 raw = await asyncio.to_thread(engine.analyze, data, resolved_type.value)
 
         return DetectionResult(
-            engine=Engine.LOCAL, results=_adapt(raw), prediction_id=None
+            engine=Engine.LOCAL, scores=_adapt(raw), prediction_id=None
         )

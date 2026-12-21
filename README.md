@@ -69,13 +69,13 @@ with ElhioClient(api_key="your_api_key_here") as client:
     # 2. Analyze the media (creates prediction, uploads, and polls for results)
     result = client.analyze("photo.jpg", space_id=space.id)
 
-    # 3. Print the detection results
-    for item in result.results:
-        print(f"{item.label}: {item.score}/100")
+    # 3. Print what Elhio found
+    for score in result.scores:
+        print(f"{score.target.name}: {score.score}/100 ({score.label})")
 
-# AI-Generated: 87/100
-# Violent: 2/100
-# Explicit: 1/100
+# AI-Generated: 87/100 (AI-generated or manipulated)
+# Violent: 2/100 (Safe)
+# Explicit: 1/100 (Safe)
 ```
 
 Both values also resolve from the environment, so the common case needs no arguments at all:
@@ -85,6 +85,9 @@ Both values also resolve from the environment, so the common case needs no argum
 with ElhioClient() as client:
     result = client.analyze("photo.jpg")
 ```
+
+Besides the scores, a result from the Elhio API carries the overlays Elhio made, heatmap first. `result.picture_url` 
+links to the heatmap, and `elhio.show(result)` displays it.
 
 The `analyze()` method accepts a file path, raw bytes, or an open binary file object. The media type is detected 
 automatically from the filename or the file's magic bytes. You can pass `media_type=` to skip this automatic detection.
@@ -105,17 +108,17 @@ with ElhioClient(engine="local") as client:
     # 1. Analyze the media
     result = client.analyze("/local/path/to/video.mp4")
     
-    # 2. Print the detection results
-    for item in result.results:
-        print(f"{item.label}: {item.score}/100")
+    # 2. Print what Elhio found
+    for score in result.scores:
+        print(f"{score.target.name}: {score.score}/100 ({score.label})")
 
-# AI-Generated: 90/100
-# Violent: 2/100
-# Explicit: 1/100
+# AI-Generated: 90/100 (AI-generated or manipulated)
+# Violent: 2/100 (Safe)
+# Explicit: 1/100 (Safe)
 ```
 
 Two fields easily tell the engines apart. The `result.prediction_id` is `None` because a local run creates nothing 
-server-side, meaning there is nothing to share or react to. The `result.detected` field carries the engine's own 
+server-side, meaning there is nothing to share or react to. Each score's `detected` field carries the engine's own 
 per-category threshold verdict, which the Elhio API does not report. Reading it means you are opting into extra detail, 
 not into a different data shape.
 

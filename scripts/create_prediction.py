@@ -136,11 +136,12 @@ def main() -> int:
 
             print(f"\nDone: engine={result.engine.value}")
             print(f"  prediction  {result.prediction_id or '-'}")
-            for item in result.results:
-                print(f"  - {item.label}: {item.score}/100")
-            if not result.results:
-                print("  (no results returned)")
+            for score in result.scores:
+                print(f"  - {score.target.name}: {score.score}/100 ({score.label})")
+            if not result.scores:
+                print("  (no scores returned)")
             print(f"  max_score {result.max_score}")
+            print(f"  picture   {result.picture_url or '-'}")
     except ElhioError as exc:
         # Covers a missing API key or space id too, which the client reports itself.
         print(f"\nFAILED: {type(exc).__name__}: {exc}", file=sys.stderr)

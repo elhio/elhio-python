@@ -11,6 +11,7 @@ from __future__ import annotations
 import builtins
 import subprocess
 import sys
+from uuid import UUID, uuid5
 
 import pytest
 
@@ -127,9 +128,9 @@ def test_analyze_returns_unified_result():
 
     assert result.engine is Engine.LOCAL
     assert result.prediction_id is None  # local runs create no prediction
-    assert len(result.results) == 1
-    assert result.results[0].label == "safe"
-    assert result.results[0].score == 87
+    assert len(result.scores) == 1
+    assert result.scores[0].target.name == "safe"
+    assert result.scores[0].score == 87
 
 
 def test_analyze_passes_resolved_media_type():
@@ -165,7 +166,7 @@ async def test_analyze_async_uses_native_async():
     result = await runner.analyze_async(png_bytes())
 
     assert result.engine is Engine.LOCAL
-    assert result.results[0].score == 87
+    assert result.scores[0].score == 87
 
 
 async def test_analyze_async_offloads_sync_engine():
@@ -179,8 +180,8 @@ async def test_analyze_async_offloads_sync_engine():
     result = await runner.analyze_async(png_bytes())
 
     assert engine.calls == 1
-    assert result.results[0].label == "violence"
-    assert result.results[0].score == 40
+    assert result.scores[0].target.name == "violence"
+    assert result.scores[0].score == 40
 
 
 def test_client_routes_to_local_engine():
@@ -353,7 +354,7 @@ def test_adapt_handles_list_of_entries():
     """Verify the adapter correctly processes a sequence of analysis entries."""
     items = _adapt([{"label": "a", "score": 0.1}, {"label": "b", "score": 0.9}])
 
-    assert [i.label for i in items] == ["a", "b"]
+    assert [i.target.name for i in items] == ["a", "b"]
     assert [i.score for i in items] == [10, 90]
 
 
@@ -365,7 +366,7 @@ def test_adapt_derives_stable_target_ids():
     first = _adapt({"label": "deepfake", "score": 0.5})
     second = _adapt({"label": "deepfake", "score": 0.9})
 
-    assert first[0].target_id == second[0].target_id
+    assert first[0].target.id == second[0].target.id
 
 
 def test_adapt_honours_supplied_target_id():
@@ -375,14 +376,55 @@ def test_adapt_honours_supplied_target_id():
     target_id = "44444444-4444-4444-4444-444444444444"
     items = _adapt({"label": "x", "score": 1, "target_id": target_id})
 
-    assert str(items[0].target_id) == target_id
+    assert str(items[0].target.id) == target_id
 
 
 def test_adapt_accepts_the_engines_older_task_id_key():
     target_id = "55555555-5555-5555-5555-555555555555"
     items = _adapt({"label": "x", "score": 1, "task_id": target_id})
 
-    assert str(items[0].target_id) == target_id
+    assert str(items[0].target.id) == target_id
+
+
+@pytest.mark.parametrize(
+    ("name", "detected", "verdict"),
+    [
+        ("AI-Generated", True, "AI-generated or manipulated"),
+        ("AI-Generated", False, "Authentic"),
+        ("Violent", True, "Violent"),
+        ("Violent", False, "Safe"),
+        ("Explicit", True, "Explicit"),
+        ("Explicit", False, "Safe"),
+        ("Violent", None, "Violent"),
+        ("Unknown", True, "Unknown"),
+    ],
+)
+def test_adapt_phrases_the_verdict_as_the_api_does(name, detected, verdict):
+    """
+    Verify the engine's target becomes the score's target and its decision the verdict.
+
+    The API's `label` is the predictor's verdict rather than the target name, so a
+    local score carries the API's wording for a target the engine knows. Without a
+    decision, or for a target it does not know, the target name stands in.
+    """
+    entry = {"label": name, "score": 0.5, "description": "Detect it"}
+    if detected is not None:
+        entry["detected"] = detected
+
+    score = _adapt(entry)[0]
+
+    assert score.target.name == name
+    assert score.target.description == "Detect it"
+    assert score.label == verdict
+    assert score.description is None
+
+
+def test_adapt_keeps_the_target_ids_of_earlier_releases():
+    """Ensure renaming the result shape did not change the IDs derived from labels."""
+    score = _adapt({"label": "AI-Generated", "score": 0.5})[0]
+
+    namespace = UUID("6f9619ff-8b86-d011-b42d-00c04fc964ff")
+    assert score.target.id == uuid5(namespace, "AI-Generated")
 
 
 def test_adapt_tolerates_empty_and_junk():
@@ -614,7 +656,7 @@ def test_client_surfaces_evidence_end_to_end():
 
     result = client.analyze(png_bytes())
 
-    assert result.results[0].matches[0].evidence.endswith("firefly")
+    assert result.scores[0].matches[0].evidence.endswith("firefly")
 
 
 def test_missing_extra_is_still_a_local_engine_error():

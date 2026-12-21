@@ -417,8 +417,8 @@ class ElhioClient(_ClientBase):
             ```python
             with ElhioClient() as client:
                 result = client.analyze("photo.jpg")
-                for item in result.results:
-                    print(item.label, item.score)
+                for score in result.scores:
+                    print(score.target.name, score.label, score.score)
             ```
         """
         data, resolved_type, name = resolve_media(
@@ -445,9 +445,13 @@ class ElhioClient(_ClientBase):
         )
 
         detail = self.predictions.get(prediction.id)
-        results = detail.result_payload.results if detail.result_payload else []
         return DetectionResult(
-            engine=Engine.API, results=results, prediction_id=prediction.id
+            engine=Engine.API,
+            scores=detail.scores,
+            prediction_id=prediction.id,
+            overlays=detail.overlays,
+            media_url=detail.media_url,
+            media_expires_at=detail.media_expires_at,
         )
 
     def estimate_tokens(
@@ -700,9 +704,13 @@ class AsyncElhioClient(_ClientBase):
         )
 
         detail = await self.predictions.get(prediction.id)
-        results = detail.result_payload.results if detail.result_payload else []
         return DetectionResult(
-            engine=Engine.API, results=results, prediction_id=prediction.id
+            engine=Engine.API,
+            scores=detail.scores,
+            prediction_id=prediction.id,
+            overlays=detail.overlays,
+            media_url=detail.media_url,
+            media_expires_at=detail.media_expires_at,
         )
 
     async def estimate_tokens(

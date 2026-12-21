@@ -78,6 +78,38 @@ def test_list_parses_runners(org_client):
     assert runner.predictor_id == PREDICTOR_ID
     assert runner.organization_name == "Test Org"
     assert runner.terminated_at is None
+    assert runner.last_heartbeat_at is None
+
+
+@respx.mock
+def test_list_parses_the_last_heartbeat(org_client):
+    """Verify the time a runner last reported in is parsed."""
+    respx.get(RUNNERS_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json=page_response(
+                [runner_response(last_heartbeat_at="2026-12-20T10:00:00Z")]
+            ),
+        )
+    )
+
+    runner = org_client.runners.list()[0]
+
+    assert runner.last_heartbeat_at is not None
+    assert runner.last_heartbeat_at.year == 2026
+
+
+@pytest.mark.parametrize(("search", "sent"), [("  gpu ", "gpu"), ("   ", None)])
+@respx.mock
+def test_list_sends_a_stripped_search(org_client, search, sent):
+    """Ensure the name search is stripped and a blank one is left out."""
+    route = respx.get(RUNNERS_URL).mock(
+        return_value=httpx.Response(200, json=page_response([]))
+    )
+
+    org_client.runners.list(search=search)
+
+    assert params_of(route).get("search") == sent
 
 
 @respx.mock

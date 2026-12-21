@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Dict, Generic, Iterator, List, Optional, Type, TypeVar, Union
+from typing import Any, Dict, Generic, Iterator, List, Optional, Type, TypeVar, Union
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -28,11 +28,14 @@ __all__ = [
     "PredictionCreateResponse",
     "PredictionDetail",
     "PredictionOrder",
+    "OverlayRenderStatus",
+    "PredictionOverlay",
+    "PredictionOverlayRef",
     "PredictionPage",
-    "PredictionResult",
-    "PredictionResultItem",
+    "PredictionScore",
     "PredictionStatus",
     "PredictionStatusResponse",
+    "PredictionTargetRef",
     "Predictor",
     "PredictorOrder",
     "PredictorPage",
@@ -55,7 +58,6 @@ __all__ = [
     "SpaceOrder",
     "SpacePage",
     "SpaceStatus",
-    "SpaceThresholds",
     "Target",
     "TargetOrder",
     "TargetPage",
@@ -63,7 +65,7 @@ __all__ = [
     "coerce_enum",
     "ensure_bool",
     "prediction_id_of",
-    "result_items_of",
+    "scores_of",
 ]
 
 
@@ -88,7 +90,7 @@ class PredictionStatus(str, Enum):
     Attributes:
         PENDING_UPLOAD: Created and awaiting the media bytes.
         PROCESSING: Media received and detection is running.
-        COMPLETED: Finished successfully. The `result_payload` is populated.
+        COMPLETED: Finished successfully. The `scores` and `overlays` are populated.
         FAILED: Processing failed.
         CANCELED: Stopped before completion.
     """
@@ -193,10 +195,14 @@ class PredictionOrder(str, Enum):
     Fields predictions can be sorted by.
 
     Attributes:
-        CREATED_AT: By creation time. This is the only option and the server default.
+        CREATED_AT: By creation time. This is the server default.
+        UPDATED_AT: By the time of the last status change.
+        STATUS: By status.
     """
 
     CREATED_AT = "created_at"
+    UPDATED_AT = "updated_at"
+    STATUS = "status"
 
 
 class PredictorOrder(str, Enum):
@@ -364,6 +370,21 @@ class MediaCategory(str, Enum):
 
 
 #: A type variable used for enum coercion.
+class OverlayRenderStatus(str, Enum):
+    """
+    Where the render of one overlay has got to.
+
+    Attributes:
+        PROCESSING: Still being drawn. Its `output_url` is `None` until it completes.
+        COMPLETED: Drawn. Its image and information are available.
+        FAILED: It could not be drawn.
+    """
+
+    PROCESSING = "processing"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
 E = TypeVar("E", bound=Enum)
 
 
@@ -472,26 +493,39 @@ class DetectionMatch(_Base):
     source: Optional[str] = None
 
 
-class PredictionResultItem(_Base):
+class PredictionTargetRef(_Base):
     """
-    One target verdict on a piece of media.
-
-    A prediction produces one of these per enabled target. The `label` and `description`
-    arrive already resolved to the client locale.
+    The target a score is for.
 
     Attributes:
-        target_id: Which detection produced this. Match it against `Target` ids.
+        id: Which detection produced the score. Match it against `Target` ids.
+        name: Display name of the target in the request locale, such as
+            `"AI-Generated"`.
+        description: What the target looks for in the request locale.
+    """
+
+    id: UUID
+    name: str
+    description: Optional[str] = None
+
+
+class PredictionScore(_Base):
+    """
+    Elhio's verdict on one target of a piece of media.
+
+    A prediction produces one of these per enabled target. The texts arrive already
+    resolved to the client locale.
+
+    Attributes:
+        target: The target the score is for.
         score: 0-100 where higher means more strongly detected. This is not a percentage
             probability.
-        label: Human-readable name of the detection in the request locale.
-        description: Longer explanation in the request locale when one exists.
-        media_key: Storage key for the solution image. This is internal. `media_url` is
-            the fetchable form.
-        media_url: Public URL of the solution image, or `None` when this target produced
-            no image. It is unauthenticated so `show` and `save` need no credentials.
-        detected: The engine's threshold verdict, which knows a per-category cutoff no
-            caller could infer from `score` alone. This is `None` from the Elhio API
-            because it does not report one.
+        label: The predictor's verdict on the target, such as
+            `"AI-generated or manipulated"` or `"Authentic"`.
+        description: The predictor's explanation of the verdict, if it gives one.
+        detected: The local engine's threshold verdict, which knows a per-category
+            cutoff no caller could infer from `score` alone. This is `None` from the
+            Elhio API because it does not report one.
         matches: The evidence behind the `score`. `None` from the Elhio API because it
             returns a score without its reasons. An empty list means the local engine
             looked and found nothing.
@@ -502,26 +536,75 @@ class PredictionResultItem(_Base):
         automatically if the API starts returning them.
     """
 
-    target_id: UUID
+    target: PredictionTargetRef
     score: int = Field(ge=0, le=100, description="Score between 0-100")
     label: str
     description: Optional[str] = None
-    media_key: Optional[str] = None
-    media_url: Optional[str] = None
     detected: Optional[bool] = None
     matches: Optional[List[DetectionMatch]] = None
 
 
-class PredictionResult(_Base):
+class PredictionOverlayRef(_Base):
     """
-    The result payload of a completed prediction.
+    The overlay a render draws, such as the heatmap.
 
     Attributes:
-        results: One entry per target the space had enabled. This is empty until
-            processing finishes.
+        id: Server-assigned identifier.
+        code: The overlay stable code, as the runner knows it. This is safe to branch
+            on.
+        name: Display name in the request locale.
+        description: What the overlay shows in the request locale.
     """
 
-    results: List[PredictionResultItem] = Field(default_factory=list)
+    id: UUID
+    code: str
+    name: str
+    description: Optional[str] = None
+
+
+class PredictionOverlay(_Base):
+    """
+    One overlay Elhio made of a prediction's media, such as the heatmap.
+
+    A prediction lists its overlays heatmap first. The heatmap image is the result's
+    picture, which is what `picture_url` returns.
+
+    Attributes:
+        render_id: Server-assigned identifier of this render.
+        status: Where the render has got to.
+        overlay: Which overlay was rendered.
+        output_url: A signed link to the rendered image. It is `None` until the render
+            completes, once the prediction's files are gone, and for an overlay that
+            renders information only.
+        drawn: Whether the image shows what the overlay draws. This is `False` for a
+            heatmap the predictor did not draw, whose image is the plain picture of the
+            media, and for a render that has not completed.
+        info: What the render says beside its image, when it fits inline.
+        info_url: A signed link to what the render says, when it was too large to send
+            inline.
+    """
+
+    render_id: UUID
+    status: OverlayRenderStatus
+    overlay: PredictionOverlayRef
+    output_url: Optional[str] = None
+    drawn: bool = False
+    info: Optional[Dict[str, Any]] = None
+    info_url: Optional[str] = None
+
+
+def _picture_of(overlays: List[PredictionOverlay]) -> Optional[str]:
+    """
+    Find the result's picture among a prediction's overlays.
+
+    Args:
+        overlays: The overlays in the order the API lists them, heatmap first.
+
+    Returns:
+        The image of the first overlay, which is the heatmap, or `None` when there is
+        none or it has no image (yet).
+    """
+    return overlays[0].output_url if overlays else None
 
 
 class _PredictionOwner(_Base):
@@ -628,7 +711,16 @@ class PredictionDetail(_PredictionOwner):
         payed_tokens: What it actually cost. This is the authoritative figure against
             which `TokenEstimate` is only an estimate. It remains `None` until
             processing ends.
-        result_payload: The scored results, or `None` while still processing.
+        scores: One score per target in the result's order. This is empty until the
+            prediction is completed.
+        overlays: The overlays made with the prediction, heatmap first. See
+            `picture_url`.
+        media_url: A signed link to the sanitized media while it is stored. It is
+            `None` for a prediction whose media is not kept, and once the files are
+            gone.
+        media_expires_at: When the prediction's files are deleted, for one whose media
+            is not kept. It is `None` for one whose media is kept, and once the files
+            are gone.
         space_name: The space display name.
         lab_name: The lab display name.
         predictor_name: The predictor display name.
@@ -648,13 +740,27 @@ class PredictionDetail(_PredictionOwner):
     media_type: MediaType
     media_size: int
     payed_tokens: Optional[int] = None
-    result_payload: Optional[PredictionResult] = None
+    scores: List[PredictionScore] = Field(default_factory=list)
+    overlays: List[PredictionOverlay] = Field(default_factory=list)
+    media_url: Optional[str] = None
+    media_expires_at: Optional[datetime] = None
     space_name: Optional[str] = None
     lab_name: Optional[str] = None
     predictor_name: Optional[str] = None
     runner_name: Optional[str] = None
     user_name: Optional[str] = None
     account_name: Optional[str] = None
+
+    @property
+    def picture_url(self) -> Optional[str]:
+        """
+        The result's picture, which is the heatmap overlay's image.
+
+        Returns:
+            A signed link to the image, or `None` when there is no heatmap image (yet)
+            or the prediction's files are gone.
+        """
+        return _picture_of(self.overlays)
 
 
 class Space(_Base):
@@ -676,8 +782,12 @@ class Space(_Base):
         is_public: Whether everyone can see it.
         user_id: Owning user when a person owns it.
         user_name: That user display name.
+        user_handle: That user handle, the address of their profile.
+        user_avatar_url: That user picture, if they have one.
         organization_id: Owning organization when one owns it.
         organization_name: That organization display name.
+        organization_handle: That organization handle, the address of its profile.
+        organization_logo_url: That organization logo, if it has one.
         predictor_id: The model this space runs.
         predictor_name: That predictor display name.
         enabled_media: Which media categories may be submitted.
@@ -696,8 +806,12 @@ class Space(_Base):
     is_public: bool
     user_id: Optional[UUID] = None
     user_name: Optional[str] = None
+    user_handle: Optional[str] = None
+    user_avatar_url: Optional[str] = None
     organization_id: Optional[UUID] = None
     organization_name: Optional[str] = None
+    organization_handle: Optional[str] = None
+    organization_logo_url: Optional[str] = None
     predictor_id: UUID
     predictor_name: Optional[str] = None
     enabled_media: List[MediaCategory] = Field(default_factory=list)
@@ -787,6 +901,9 @@ class Reaction(_Base):
         is_positive: `True` if the detection was right.
         key_value: The expected result as a key of that target `reactions` map.
         description: Free-text comment up to 255 characters.
+        media_kept: Whether the prediction's files are kept for this feedback. This is
+            `False` when they were gone already and the feedback was recorded without
+            them.
     """
 
     id: UUID
@@ -799,21 +916,7 @@ class Reaction(_Base):
         description="The expected result, keyed into the target's `reactions` map",
     )
     description: Optional[str] = None
-
-
-class SpaceThresholds(_Base):
-    """
-    Per-target score cut-offs configured on a space.
-
-    Attributes:
-        target_id: Which detection these thresholds apply to.
-        blur_threshold: Score at or above which media is blurred, 0-100.
-        hide_threshold: Score at or above which media is hidden entirely, 0-100.
-    """
-
-    target_id: UUID
-    blur_threshold: Optional[int] = Field(default=None, ge=0, le=100)
-    hide_threshold: Optional[int] = Field(default=None, ge=0, le=100)
+    media_kept: bool = False
 
 
 class SpaceDetail(_Base):
@@ -836,8 +939,10 @@ class SpaceDetail(_Base):
         is_public: Whether everyone can see it.
         user_id: Owning user when a person owns it.
         user_name: That user display name.
+        user_handle: That user handle, the address of their profile.
         organization_id: Owning organization when one owns it.
         organization_name: That organization display name.
+        organization_handle: That organization handle, the address of its profile.
         predictor_id: The model this space runs.
         predictor_name: That predictor display name.
         predictor_multiplier: Token cost multiplier. Mirrors the predictor
@@ -845,7 +950,8 @@ class SpaceDetail(_Base):
         max_media_size: Largest accepted upload in bytes when the space caps it.
         enabled_media: Which media categories may be submitted.
         enabled_targets: The enabled detections as full objects rather than names.
-        target_thresholds: Per-target blur and hide cut-offs.
+        dedicated_runner_ids: The runners this space's media go to, when it has its
+            own.
     """
 
     id: UUID
@@ -859,8 +965,10 @@ class SpaceDetail(_Base):
     is_public: bool
     user_id: Optional[UUID] = None
     user_name: Optional[str] = None
+    user_handle: Optional[str] = None
     organization_id: Optional[UUID] = None
     organization_name: Optional[str] = None
+    organization_handle: Optional[str] = None
     predictor_id: UUID
     predictor_name: Optional[str] = None
     predictor_multiplier: Optional[int] = Field(
@@ -870,7 +978,7 @@ class SpaceDetail(_Base):
     max_media_size: Optional[int] = Field(default=None, description="Bytes")
     enabled_media: List[MediaCategory] = Field(default_factory=list)
     enabled_targets: List[Target] = Field(default_factory=list)
-    target_thresholds: List[SpaceThresholds] = Field(default_factory=list)
+    dedicated_runner_ids: List[UUID] = Field(default_factory=list)
 
     @property
     def owner_name(self) -> Optional[str]:
@@ -897,12 +1005,12 @@ class Share(_Base):
         expired_at: When it stops working. See `is_expired`.
         prediction_id: The prediction being shared.
         target_id: Which target result the link shows.
-        target_name: That target display name in the request locale.
         space_name: The owning space display name.
         expires_in: Requested lifetime in days, 1-7.
         share_url: The public link to hand out. This is the point of the object.
-        media_url: Direct URL of the shared media when there is one.
-        result: The scored result the link displays.
+        picture_url: A signed link to the share's own copy of the result's picture,
+            until the share ends.
+        score: The shared target's score.
     """
 
     id: UUID
@@ -910,12 +1018,11 @@ class Share(_Base):
     expired_at: datetime
     prediction_id: UUID
     target_id: UUID
-    target_name: Optional[str] = None
     space_name: Optional[str] = None
     expires_in: int = Field(default=7, description="Lifetime in days, 1-7")
     share_url: str
-    media_url: Optional[str] = None
-    result: Optional[PredictionResultItem] = None
+    picture_url: Optional[str] = None
+    score: Optional[PredictionScore] = None
 
     @property
     def is_expired(self) -> bool:
@@ -947,6 +1054,7 @@ class Runner(_Base):
         deployment: Whether Elhio runs it or you do.
         created_at: When the runner was created.
         terminated_at: When it was torn down, or `None` while it lives.
+        last_heartbeat_at: When it last reported in, or `None` before it did.
         name: Display name.
         slug: URL-safe form of the name.
         url_id: Short public identifier used in web links.
@@ -961,6 +1069,7 @@ class Runner(_Base):
     deployment: RunnerDeployment = RunnerDeployment.MANAGED
     created_at: datetime
     terminated_at: Optional[datetime] = None
+    last_heartbeat_at: Optional[datetime] = None
     name: str
     slug: str
     url_id: str
@@ -1065,16 +1174,31 @@ class DetectionResult(_Base):
 
     This is identical in shape whether the Elhio API or the local engine produced it.
     This ensures callers can switch engines without touching the code that reads
-    results. The local engine additionally fills in each item's `detected` and `matches`
-    fields which the Elhio API leaves unset. Reading them is opting into extra detail,
-    not into a different shape.
+    results. The local engine additionally fills in each score's `detected` and
+    `matches` fields which the Elhio API leaves unset. Reading them is opting into extra
+    detail, not into a different shape.
+
+    Attributes:
+        engine: Which engine produced the result.
+        scores: One score per target the space has enabled.
+        prediction_id: The prediction Elhio created, or `None` for a local run, which
+            creates none.
+        overlays: The overlays Elhio made with the prediction, heatmap first. This is
+            empty for a local run. See `picture_url`.
+        media_url: A signed link to the sanitized media while Elhio stores it. It is
+            `None` for a local run and for a prediction whose media is not kept.
+        media_expires_at: When Elhio deletes the prediction's files, for one whose
+            media is not kept. It is `None` for a local run.
     """
 
     engine: Engine
-    results: List[PredictionResultItem] = Field(default_factory=list)
+    scores: List[PredictionScore] = Field(default_factory=list)
     prediction_id: Optional[UUID] = Field(
         default=None, description="None for local runs, which create no prediction"
     )
+    overlays: List[PredictionOverlay] = Field(default_factory=list)
+    media_url: Optional[str] = None
+    media_expires_at: Optional[datetime] = None
 
     @property
     def max_score(self) -> int:
@@ -1085,9 +1209,9 @@ class DetectionResult(_Base):
         matters less than whether anything fired.
 
         Returns:
-            The highest score in `results` or 0 when there are none.
+            The highest score in `scores` or 0 when there are none.
         """
-        return max((item.score for item in self.results), default=0)
+        return max((item.score for item in self.scores), default=0)
 
     def score_for(self, target_id: UUID) -> Optional[int]:
         """
@@ -1097,18 +1221,29 @@ class DetectionResult(_Base):
             target_id: Which detection to read.
 
         Returns:
-            That target score, or `None` when the target is absent from the results.
+            That target score, or `None` when the target is absent from the scores.
             This is different from a score of 0.
         """
         return next(
-            (item.score for item in self.results if item.target_id == target_id), None
+            (item.score for item in self.scores if item.target.id == target_id), None
         )
 
+    @property
+    def picture_url(self) -> Optional[str]:
+        """
+        The result's picture, which is the heatmap overlay's image.
 
-#: A type alias for anything carrying the scored results of a prediction, whichever call
+        Returns:
+            A signed link to the image, or `None` for a local run, when there is no
+            heatmap image, or once the prediction's files are gone.
+        """
+        return _picture_of(self.overlays)
+
+
+#: A type alias for anything carrying the scores of a prediction, whichever call
 #: produced it. `ElhioClient.analyze` returns a `DetectionResult` and
-#: `predictions.get()` returns a `PredictionDetail`. They spell the same two things
-#: differently, which the helper functions below reconcile.
+#: `predictions.get()` returns a `PredictionDetail`. The helper functions below read
+#: both.
 ResultSource = Union[DetectionResult, PredictionDetail]
 
 
@@ -1129,18 +1264,16 @@ def prediction_id_of(source: ResultSource) -> Optional[UUID]:
     return source.id
 
 
-def result_items_of(source: ResultSource) -> List[PredictionResultItem]:
+def scores_of(source: ResultSource) -> List[PredictionScore]:
     """
-    Pull the scored items out of either result shape.
+    Pull the scores out of either result shape.
 
     Args:
         source: A `DetectionResult` from `analyze()` or a `PredictionDetail` from
             `predictions.get()`.
 
     Returns:
-        The result items. This is empty when the prediction is still processing because
-        `result_payload` is only populated once it completes.
+        The scores. This is empty while the prediction is still processing because the
+        API only sends them once it completes.
     """
-    if isinstance(source, DetectionResult):
-        return list(source.results)
-    return list(source.result_payload.results) if source.result_payload else []
+    return list(source.scores)

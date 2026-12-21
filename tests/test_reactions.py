@@ -20,7 +20,8 @@ from elhio import (
     ElhioServerError,
     Engine,
     PredictionDetail,
-    PredictionResultItem,
+    PredictionScore,
+    PredictionTargetRef,
 )
 
 from .conftest import (
@@ -47,8 +48,12 @@ def api_result(**overrides):
     payload = {
         "engine": Engine.API,
         "prediction_id": PREDICTION_ID,
-        "results": [
-            PredictionResultItem(target_id=TARGET_ID, score=87, label="Deepfake"),
+        "scores": [
+            PredictionScore(
+                target=PredictionTargetRef(id=TARGET_ID, name="Deepfake"),
+                score=87,
+                label="Deepfake",
+            ),
         ],
     }
     payload.update(overrides)
@@ -73,6 +78,7 @@ def test_create_minimal(client):
     }
     assert reaction.id == REACTION_ID
     assert reaction.is_positive is True
+    assert reaction.media_kept is True
 
 
 @respx.mock
@@ -275,7 +281,7 @@ def test_create_for_extracts_ids(client):
     result = api_result()
 
     client.reactions.create_for(
-        result, result.results[0], is_positive=False, key_value=1
+        result, result.scores[0], is_positive=False, key_value=1
     )
 
     assert body_of(route) == {
@@ -294,9 +300,7 @@ def test_create_for_from_prediction_detail(client):
     )
     detail = PredictionDetail.model_validate(detail_response())
 
-    client.reactions.create_for(
-        detail, detail.result_payload.results[0], is_positive=True
-    )
+    client.reactions.create_for(detail, detail.scores[0], is_positive=True)
 
     body = body_of(route)
     assert body["prediction_id"] == str(PREDICTION_ID)
@@ -306,12 +310,14 @@ def test_create_for_from_prediction_detail(client):
 @respx.mock
 def test_create_for_rejects_foreign_item(client):
     """
-    Ensure create_for rejects a PredictionResultItem that does not belong to the result
+    Ensure create_for rejects a PredictionScore that does not belong to the result
     object.
     """
     route = respx.post(REACTIONS_URL).mock(return_value=httpx.Response(200))
     result = api_result()
-    stranger = PredictionResultItem(target_id=uuid4(), score=1, label="Other")
+    stranger = PredictionScore(
+        target=PredictionTargetRef(id=uuid4(), name="Other"), score=1, label="Other"
+    )
 
     with pytest.raises(ElhioError, match="is not part of this prediction's results"):
         client.reactions.create_for(result, stranger, is_positive=True)
@@ -329,11 +335,17 @@ def test_create_for_rejects_local_result(client):
     local = DetectionResult(
         engine=Engine.LOCAL,
         prediction_id=None,
-        results=[PredictionResultItem(target_id=TARGET_ID, score=10, label="safe")],
+        scores=[
+            PredictionScore(
+                target=PredictionTargetRef(id=TARGET_ID, name="safe"),
+                score=10,
+                label="safe",
+            )
+        ],
     )
 
     with pytest.raises(ElhioError, match="local engine"):
-        client.reactions.create_for(local, local.results[0], is_positive=True)
+        client.reactions.create_for(local, local.scores[0], is_positive=True)
 
     assert not route.called
 
@@ -408,7 +420,7 @@ async def test_async_create_for(async_client):
     result = api_result()
 
     await async_client.reactions.create_for(
-        result, result.results[0], is_positive=True, description="good"
+        result, result.scores[0], is_positive=True, description="good"
     )
 
     body = body_of(route)
@@ -425,12 +437,18 @@ async def test_async_create_for_rejects_local_result(async_client):
     route = respx.post(REACTIONS_URL).mock(return_value=httpx.Response(200))
     local = DetectionResult(
         engine=Engine.LOCAL,
-        results=[PredictionResultItem(target_id=TARGET_ID, score=10, label="safe")],
+        scores=[
+            PredictionScore(
+                target=PredictionTargetRef(id=TARGET_ID, name="safe"),
+                score=10,
+                label="safe",
+            )
+        ],
     )
 
     with pytest.raises(ElhioError, match="local engine"):
         await async_client.reactions.create_for(
-            local, local.results[0], is_positive=True
+            local, local.scores[0], is_positive=True
         )
 
     assert not route.called

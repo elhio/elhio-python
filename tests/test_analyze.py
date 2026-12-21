@@ -24,6 +24,8 @@ from elhio.probe import MediaInfo
 from .conftest import (
     API_KEY,
     BASE_URL,
+    HEATMAP_URL,
+    MEDIA_URL,
     PREDICTION_ID,
     SPACE_ID,
     TARGET_ID,
@@ -81,8 +83,22 @@ def test_analyze_runs_full_lifecycle(client, png):
     assert result.engine is Engine.API
     assert result.prediction_id == PREDICTION_ID
     assert result.max_score == 87
-    assert result.results[0].label == "Deepfake"
+    assert result.scores[0].target.name == "Deepfake"
+    assert result.scores[0].label == "AI-generated or manipulated"
     assert result.score_for(TARGET_ID) == 87
+
+
+@respx.mock
+def test_analyze_carries_the_overlays_and_media(client, png):
+    """Ensure analyze hands back the overlays and media links of the prediction."""
+    mock_full_lifecycle()
+
+    result = client.analyze(png)
+
+    assert [o.overlay.code for o in result.overlays] == ["heatmap"]
+    assert result.picture_url == HEATMAP_URL
+    assert result.media_url == MEDIA_URL
+    assert result.media_expires_at is None
 
 
 @respx.mock
@@ -92,8 +108,8 @@ def test_api_results_leave_the_local_only_fields_unset(client, png):
 
     result = client.analyze(png)
 
-    assert result.results[0].detected is None
-    assert result.results[0].matches is None
+    assert result.scores[0].detected is None
+    assert result.scores[0].matches is None
 
 
 @respx.mock
@@ -243,12 +259,16 @@ def test_analyze_handles_empty_results(client, png):
         return_value=httpx.Response(200, json=status_response("completed"))
     )
     respx.get(f"{PREDICTIONS_URL}/{PREDICTION_ID}").mock(
-        return_value=httpx.Response(200, json=detail_response(result_payload=None))
+        return_value=httpx.Response(
+            200, json=detail_response(scores=[], overlays=[], media_url=None)
+        )
     )
 
     result = client.analyze(png_bytes())
 
-    assert result.results == []
+    assert result.scores == []
+    assert result.overlays == []
+    assert result.picture_url is None
     assert result.max_score == 0
     assert result.score_for(TARGET_ID) is None
 

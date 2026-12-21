@@ -19,6 +19,7 @@ from .filters import (
     MAX_LIMIT,
     IdLike,
     add_ids,
+    add_search,
     add_sort,
     add_statuses,
     id_list,
@@ -96,6 +97,7 @@ class _RunnersBase:
         *,
         organization_id: Optional[IdLike],
         predictor_id: Optional[IdLike],
+        search: Optional[str],
         statuses: Optional[Sequence[StatusLike]],
         sort_by: Optional[Union[RunnerOrder, str]],
         sort_order: Optional[Union[SortOrder, str]],
@@ -111,6 +113,7 @@ class _RunnersBase:
         Args:
             organization_id: Only runners belonging to this organization.
             predictor_id: Only runners serving this predictor.
+            search: Only runners whose name contains this, ignoring case.
             statuses: Keep only runners with these statuses.
             sort_by: The field to sort the results by.
             sort_order: The direction to sort the results.
@@ -131,6 +134,7 @@ class _RunnersBase:
             "organization_id": self._resolve_organization_id(organization_id),
         }
         add_ids(params, predictor_id=predictor_id)
+        add_search(params, search)
         add_statuses(params, statuses, RunnerStatus, allowed=FILTERABLE_RUNNER_STATUSES)
         add_sort(params, sort_by, sort_order, RunnerOrder)
         return params
@@ -209,6 +213,7 @@ class Runners(_RunnersBase):
         *,
         organization_id: Optional[IdLike] = None,
         predictor_id: Optional[IdLike] = None,
+        search: Optional[str] = None,
         statuses: Optional[Sequence[StatusLike]] = None,
         sort_by: Optional[Union[RunnerOrder, str]] = None,
         sort_order: Optional[Union[SortOrder, str]] = None,
@@ -221,6 +226,7 @@ class Runners(_RunnersBase):
         Args:
             organization_id: Required by the API. Falls back to the client default.
             predictor_id: Only runners serving this predictor.
+            search: Only runners whose name contains this, ignoring case.
             statuses: Keep only runners with these statuses. `"terminated"` is not
                 filterable. Review `FILTERABLE_RUNNER_STATUSES` for details.
             sort_by: `"name"` or `"created_at"`. Server default: `"created_at"`.
@@ -238,6 +244,7 @@ class Runners(_RunnersBase):
         params = self._list_params(
             organization_id=organization_id,
             predictor_id=predictor_id,
+            search=search,
             statuses=statuses,
             sort_by=sort_by,
             sort_order=sort_order,
@@ -252,6 +259,7 @@ class Runners(_RunnersBase):
         *,
         organization_id: Optional[IdLike] = None,
         predictor_id: Optional[IdLike] = None,
+        search: Optional[str] = None,
         statuses: Optional[Sequence[StatusLike]] = None,
         sort_by: Optional[Union[RunnerOrder, str]] = None,
         sort_order: Optional[Union[SortOrder, str]] = None,
@@ -263,6 +271,7 @@ class Runners(_RunnersBase):
         Args:
             organization_id: Only runners belonging to this organization.
             predictor_id: Only runners serving this predictor.
+            search: Only runners whose name contains this, ignoring case.
             statuses: Keep only runners with these statuses.
             sort_by: The field to sort the results by.
             sort_order: The direction to sort the results.
@@ -280,6 +289,7 @@ class Runners(_RunnersBase):
             page = self.list(
                 organization_id=organization_id,
                 predictor_id=predictor_id,
+                search=search,
                 statuses=statuses,
                 sort_by=sort_by,
                 sort_order=sort_order,
@@ -413,6 +423,7 @@ class AsyncRunners(_RunnersBase):
         *,
         organization_id: Optional[IdLike] = None,
         predictor_id: Optional[IdLike] = None,
+        search: Optional[str] = None,
         statuses: Optional[Sequence[StatusLike]] = None,
         sort_by: Optional[Union[RunnerOrder, str]] = None,
         sort_order: Optional[Union[SortOrder, str]] = None,
@@ -425,6 +436,7 @@ class AsyncRunners(_RunnersBase):
         Args:
             organization_id: Only runners belonging to this organization.
             predictor_id: Only runners serving this predictor.
+            search: Only runners whose name contains this, ignoring case.
             statuses: Keep only runners with these statuses.
             sort_by: The field to sort the results by.
             sort_order: The direction to sort the results.
@@ -437,6 +449,7 @@ class AsyncRunners(_RunnersBase):
         params = self._list_params(
             organization_id=organization_id,
             predictor_id=predictor_id,
+            search=search,
             statuses=statuses,
             sort_by=sort_by,
             sort_order=sort_order,
@@ -451,6 +464,7 @@ class AsyncRunners(_RunnersBase):
         *,
         organization_id: Optional[IdLike] = None,
         predictor_id: Optional[IdLike] = None,
+        search: Optional[str] = None,
         statuses: Optional[Sequence[StatusLike]] = None,
         sort_by: Optional[Union[RunnerOrder, str]] = None,
         sort_order: Optional[Union[SortOrder, str]] = None,
@@ -462,6 +476,7 @@ class AsyncRunners(_RunnersBase):
         Args:
             organization_id: Only runners belonging to this organization.
             predictor_id: Only runners serving this predictor.
+            search: Only runners whose name contains this, ignoring case.
             statuses: Keep only runners with these statuses.
             sort_by: The field to sort the results by.
             sort_order: The direction to sort the results.
@@ -475,6 +490,7 @@ class AsyncRunners(_RunnersBase):
             page = await self.list(
                 organization_id=organization_id,
                 predictor_id=predictor_id,
+                search=search,
                 statuses=statuses,
                 sort_by=sort_by,
                 sort_order=sort_order,

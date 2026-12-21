@@ -16,18 +16,23 @@ from elhio import (
     ElhioError,
     ElhioTimeoutError,
     MediaType,
+    OverlayRenderStatus,
     PredictionFailedError,
     PredictionStatus,
 )
 
 from .conftest import (
     BASE_URL,
+    HEATMAP_URL,
+    MEDIA_URL,
     PREDICTION_ID,
     SPACE_ID,
+    TARGET_ID,
     UPLOAD_URL,
     confirm_response,
     create_response,
     detail_response,
+    overlay_entry,
     png_bytes,
     status_response,
 )
@@ -238,30 +243,69 @@ def test_get_status(client):
 
 @respx.mock
 def test_get_returns_results(client):
-    """Verify that fetching a prediction retrieves its full detailed results payload."""
+    """Verify that fetching a prediction retrieves its scores, overlays and media."""
     respx.get(f"{PREDICTIONS_URL}/{PREDICTION_ID}").mock(
         return_value=httpx.Response(200, json=detail_response())
     )
 
     detail = client.predictions.get(PREDICTION_ID)
 
-    assert detail.result_payload is not None
-    assert detail.result_payload.results[0].label == "Deepfake"
-    assert detail.result_payload.results[0].score == 87
+    score = detail.scores[0]
+    assert score.target.id == TARGET_ID
+    assert score.target.name == "Deepfake"
+    assert score.label == "AI-generated or manipulated"
+    assert score.description == "Likely synthetic"
+    assert score.score == 87
+    overlay = detail.overlays[0]
+    assert overlay.status is OverlayRenderStatus.COMPLETED
+    assert overlay.overlay.code == "heatmap"
+    assert overlay.drawn is True
+    assert detail.picture_url == HEATMAP_URL
+    assert detail.media_url == MEDIA_URL
+
+
+@respx.mock
+def test_get_ignores_the_legacy_result_payload(client):
+    """Ensure the legacy result_payload the API still sends is neither read nor kept."""
+    legacy = {"results": [{"target_id": str(TARGET_ID), "score": 1, "label": "x"}]}
+    respx.get(f"{PREDICTIONS_URL}/{PREDICTION_ID}").mock(
+        return_value=httpx.Response(200, json=detail_response(result_payload=legacy))
+    )
+
+    detail = client.predictions.get(PREDICTION_ID)
+
+    assert detail.scores[0].score == 87
+    assert not hasattr(detail, "result_payload")
+
+
+@respx.mock
+def test_get_reads_an_overlay_still_rendering(client):
+    """Verify a heatmap still being drawn has no picture yet."""
+    rendering = overlay_entry(status="processing", output_url=None, drawn=False)
+    respx.get(f"{PREDICTIONS_URL}/{PREDICTION_ID}").mock(
+        return_value=httpx.Response(200, json=detail_response(overlays=[rendering]))
+    )
+
+    detail = client.predictions.get(PREDICTION_ID)
+
+    assert detail.overlays[0].status is OverlayRenderStatus.PROCESSING
+    assert detail.picture_url is None
 
 
 @respx.mock
 def test_get_tolerates_missing_result(client):
-    """A still-processing prediction has no result_payload yet."""
+    """A still-processing prediction has no scores or overlays yet."""
     respx.get(f"{PREDICTIONS_URL}/{PREDICTION_ID}").mock(
         return_value=httpx.Response(
-            200, json=detail_response(status="processing", result_payload=None)
+            200, json=detail_response(status="processing", scores=[], overlays=[])
         )
     )
 
     detail = client.predictions.get(PREDICTION_ID)
 
-    assert detail.result_payload is None
+    assert detail.scores == []
+    assert detail.overlays == []
+    assert detail.picture_url is None
 
 
 @respx.mock
@@ -346,6 +390,19 @@ def test_list_passes_sorting(client):
     params = route.calls.last.request.url.params
     assert params["sort_by"] == "created_at"
     assert params["sort_order"] == "asc"
+
+
+@pytest.mark.parametrize("field", ["updated_at", "status"])
+@respx.mock
+def test_list_sorts_by_the_newer_fields(client, field):
+    """Verify predictions can also be sorted by their last change and their status."""
+    route = respx.get(PREDICTIONS_URL).mock(
+        return_value=httpx.Response(200, json={"data": [], "count": 0})
+    )
+
+    client.predictions.list(sort_by=field)
+
+    assert route.calls.last.request.url.params["sort_by"] == field
 
 
 @respx.mock

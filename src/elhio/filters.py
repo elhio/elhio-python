@@ -24,6 +24,7 @@ __all__ = [
     "add_bool",
     "add_datetime",
     "add_ids",
+    "add_search",
     "add_sort",
     "add_statuses",
     "id_list",
@@ -225,6 +226,22 @@ def add_bool(params: Dict[str, Any], name: str, value: Optional[bool]) -> None:
     if value is not None:
         # httpx serialises real bools to "true"/"false"
         params[name] = ensure_bool(value, field=name)
+
+
+def add_search(params: Dict[str, Any], value: Optional[str]) -> None:
+    """
+    Add a name search.
+
+    Args:
+        params: The query dict to add to. This is mutated in place.
+        value: Text the name must contain, ignoring case, or `None` to leave the field
+            unfiltered. Surrounding whitespace is stripped and a blank value counts as
+            unset.
+    """
+    if value is not None:
+        clean = str(value).strip()
+        if clean:
+            params["search"] = clean
 
 
 def add_statuses(

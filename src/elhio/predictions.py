@@ -393,8 +393,8 @@ class Predictions(_PredictionsBase):
             prediction_id: The prediction to fetch.
 
         Returns:
-            The prediction. `result_payload` is `None` until processing finishes, and
-            `payed_tokens` carries the actual cost.
+            The prediction. `scores` and `overlays` are empty until processing
+            finishes, and `payed_tokens` carries the actual cost.
 
         Raises:
             ElhioNotFoundError: Unknown prediction, or not owned by you.
@@ -697,8 +697,8 @@ class AsyncPredictions(_PredictionsBase):
             prediction_id: The prediction to fetch.
 
         Returns:
-            The prediction. `result_payload` is `None` until processing finishes, and
-            `payed_tokens` carries the actual cost.
+            The prediction. `scores` and `overlays` are empty until processing
+            finishes, and `payed_tokens` carries the actual cost.
 
         Raises:
             ElhioNotFoundError: Unknown prediction, or not owned by you.

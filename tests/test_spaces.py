@@ -136,6 +136,8 @@ def test_create_sends_all_supplied_fields(client):
         is_public=True,
         organization_id=ORG_ID,
         enabled_target_ids=[TARGET_ID],
+        enabled_media=[MediaCategory.IMAGE, "video", "image"],
+        max_media_size=10_000_000,
         dedicated_runner_ids=[RUNNER_ID],
     )
 
@@ -146,6 +148,8 @@ def test_create_sends_all_supplied_fields(client):
         "description": "Everything set",
         "organization_id": str(ORG_ID),
         "enabled_target_ids": [str(TARGET_ID)],
+        "enabled_media": ["image", "video"],
+        "max_media_size": 10_000_000,
         "dedicated_runner_ids": [str(RUNNER_ID)],
     }
 
@@ -165,6 +169,8 @@ def test_create_omits_unset_optionals(client):
     for absent in (
         "description",
         "enabled_target_ids",
+        "enabled_media",
+        "max_media_size",
         "dedicated_runner_ids",
         "user_id",
     ):
@@ -250,6 +256,12 @@ def test_create_dedupes_target_ids_preserving_order(client):
             {"user_id": USER_ID, "dedicated_runner_ids": [RUNNER_ID]},
             "only available for organization spaces",
         ),
+        ({"organization_id": ORG_ID, "enabled_media": []}, "at least one category"),
+        ({"organization_id": ORG_ID, "enabled_media": ["audio"]}, "enabled_media"),
+        ({"organization_id": ORG_ID, "max_media_size": -1}, "max_media_size"),
+        ({"organization_id": ORG_ID, "max_media_size": 2**31}, "max_media_size"),
+        ({"organization_id": ORG_ID, "max_media_size": True}, "max_media_size"),
+        ({"organization_id": ORG_ID, "max_media_size": 1.5}, "max_media_size"),
     ],
 )
 @respx.mock
@@ -461,7 +473,8 @@ def test_get_parses_space_detail(client):
     # returns.
     assert [t.name for t in detail.enabled_targets] == ["Deepfake"]
     assert detail.enabled_targets[0].reactions == {1: "Real photo", 2: "AI generated"}
-    assert detail.target_thresholds[0].blur_threshold == 50
+    assert detail.organization_handle == "test-org"
+    assert detail.dedicated_runner_ids == []
     assert detail.owner_name == "Test Org"
 
 
@@ -477,6 +490,38 @@ async def test_async_get_space_detail(async_client):
     detail = await async_client.spaces.get(SPACE_ID)
 
     assert detail.predictor_multiplier == 3
+
+
+@respx.mock
+def test_blank_search_is_left_out(client):
+    """Ensure a blank search counts as unset rather than matching every name."""
+    route = respx.get(SPACES_URL).mock(
+        return_value=httpx.Response(200, json=spaces_page_response())
+    )
+
+    client.spaces.list(search="   ")
+
+    assert "search" not in params_of(route)
+
+
+@respx.mock
+def test_list_parses_the_owner_fields(client):
+    """Verify the owner handles and pictures of a listed space are parsed."""
+    respx.get(SPACES_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json=spaces_page_response(
+                items=[space_response(organization_logo_url="https://cdn/logo.png")]
+            ),
+        )
+    )
+
+    space = client.spaces.list()[0]
+
+    assert space.organization_handle == "test-org"
+    assert space.organization_logo_url == "https://cdn/logo.png"
+    assert space.user_handle is None
+    assert space.user_avatar_url is None
 
 
 @respx.mock
@@ -497,6 +542,8 @@ def test_defaults_send_only_pagination(client):
         "predictor_id",
         "is_public",
         "sort_by",
+        "search",
+        "include_organizations",
     ):
         assert absent not in params
 
@@ -516,6 +563,8 @@ def test_all_filters_reach_the_query_string(client):
         predictor_id=PREDICTOR_ID,
         is_public=True,
         is_default=False,
+        search="  test  ",
+        include_organizations=True,
         statuses=["active"],
         sort_by="name",
         sort_order="desc",
@@ -528,6 +577,8 @@ def test_all_filters_reach_the_query_string(client):
     assert params["predictor_id"] == str(PREDICTOR_ID)
     assert params["is_public"] == "true"
     assert params["is_default"] == "false"
+    assert params["search"] == "test"
+    assert params["include_organizations"] == "true"
     assert params.get_list("statuses") == ["active"]
     assert params["sort_by"] == "name"
     assert params["sort_order"] == "desc"

@@ -23,7 +23,7 @@ from .filters import (
     validate_pagination,
 )
 from .models import (
-    PredictionResultItem,
+    PredictionScore,
     ResultSource,
     Share,
     ShareOrder,
@@ -31,7 +31,7 @@ from .models import (
     ShareStatus,
     SortOrder,
     prediction_id_of,
-    result_items_of,
+    scores_of,
 )
 from .transport import AsyncTransport, SyncTransport
 
@@ -144,7 +144,7 @@ class _SharesBase:
         return payload
 
     @staticmethod
-    def _resolve_source(source: ResultSource, item: PredictionResultItem) -> IdLike:
+    def _resolve_source(source: ResultSource, item: PredictionScore) -> IdLike:
         """
         Get the prediction id while checking the item really belongs to this result.
 
@@ -153,7 +153,7 @@ class _SharesBase:
 
         Args:
             source: A result from `analyze()` or `predictions.get()`.
-            item: The result item being shared.
+            item: The score being shared.
 
         Returns:
             The prediction id behind the result.
@@ -169,13 +169,13 @@ class _SharesBase:
                 "the server to share. Shares apply to API results only."
             )
 
-        known = result_items_of(source)
-        if not any(existing.target_id == item.target_id for existing in known):
+        known = scores_of(source)
+        if not any(existing.target.id == item.target.id for existing in known):
             available = (
-                ", ".join(str(existing.target_id) for existing in known) or "none"
+                ", ".join(str(existing.target.id) for existing in known) or "none"
             )
             raise ElhioError(
-                f"target_id {item.target_id} is not part of this prediction's results "
+                f"target_id {item.target.id} is not part of this prediction's results "
                 f"(available: {available}). Only a completed prediction can be shared."
             )
         return prediction_id
@@ -352,7 +352,7 @@ class Shares(_SharesBase):
     def create_for(
         self,
         source: ResultSource,
-        item: PredictionResultItem,
+        item: PredictionScore,
         *,
         expires_in: Optional[int] = None,
     ) -> Share:
@@ -362,7 +362,7 @@ class Shares(_SharesBase):
         Args:
             source: Either a `DetectionResult` from `ElhioClient.analyze` or an
                 `PredictionDetail` from `predictions.get()`.
-            item: The `PredictionResultItem` being shared.
+            item: The `PredictionScore` being shared.
             expires_in: Lifetime in days, 1-7. Omitting it means the server default of 7
                 applies.
 
@@ -375,7 +375,7 @@ class Shares(_SharesBase):
         """
         prediction_id = self._resolve_source(source, item)
         return self.create(
-            prediction_id=prediction_id, target_id=item.target_id, expires_in=expires_in
+            prediction_id=prediction_id, target_id=item.target.id, expires_in=expires_in
         )
 
 
@@ -530,7 +530,7 @@ class AsyncShares(_SharesBase):
     async def create_for(
         self,
         source: ResultSource,
-        item: PredictionResultItem,
+        item: PredictionScore,
         *,
         expires_in: Optional[int] = None,
     ) -> Share:
@@ -540,7 +540,7 @@ class AsyncShares(_SharesBase):
         Args:
             source: Either a `DetectionResult` from `ElhioClient.analyze` or an
                 `PredictionDetail` from `predictions.get()`.
-            item: The `PredictionResultItem` being shared.
+            item: The `PredictionScore` being shared.
             expires_in: Lifetime in days, 1-7. Omitting it means the server default of 7
                 applies.
 
@@ -553,5 +553,5 @@ class AsyncShares(_SharesBase):
         """
         prediction_id = self._resolve_source(source, item)
         return await self.create(
-            prediction_id=prediction_id, target_id=item.target_id, expires_in=expires_in
+            prediction_id=prediction_id, target_id=item.target.id, expires_in=expires_in
         )

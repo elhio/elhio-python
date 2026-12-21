@@ -20,12 +20,12 @@ from typing import Any, Dict, Optional
 from .exceptions import ElhioError
 from .filters import IdLike, validate_length
 from .models import (
-    PredictionResultItem,
+    PredictionScore,
     Reaction,
     ResultSource,
     ensure_bool,
     prediction_id_of,
-    result_items_of,
+    scores_of,
 )
 from .transport import AsyncTransport, SyncTransport
 
@@ -102,13 +102,13 @@ class _ReactionsBase:
         return payload
 
     @staticmethod
-    def _resolve_source(source: ResultSource, item: PredictionResultItem) -> IdLike:
+    def _resolve_source(source: ResultSource, item: PredictionScore) -> IdLike:
         """
         Get the prediction id while checking the item really belongs to this result.
 
         Args:
             source: A result from `analyze()` or `predictions.get()`.
-            item: The result item being commented on.
+            item: The score being commented on.
 
         Returns:
             The prediction id behind the result.
@@ -124,13 +124,13 @@ class _ReactionsBase:
                 "the server to react to. Reactions apply to API results only."
             )
 
-        known = result_items_of(source)
-        if not any(existing.target_id == item.target_id for existing in known):
+        known = scores_of(source)
+        if not any(existing.target.id == item.target.id for existing in known):
             available = (
-                ", ".join(str(existing.target_id) for existing in known) or "none"
+                ", ".join(str(existing.target.id) for existing in known) or "none"
             )
             raise ElhioError(
-                f"target_id {item.target_id} is not part of this prediction's results "
+                f"target_id {item.target.id} is not part of this prediction's results "
                 f"(available: {available})."
             )
         return prediction_id
@@ -189,7 +189,7 @@ class Reactions(_ReactionsBase):
             ```python
             client.reactions.create(
                 prediction_id=result.prediction_id,
-                target_id=item.target_id,
+                target_id=item.target.id,
                 is_positive=False,
                 key_value=2,
                 description="This is a real photo of me",
@@ -211,7 +211,7 @@ class Reactions(_ReactionsBase):
     def create_for(
         self,
         source: ResultSource,
-        item: PredictionResultItem,
+        item: PredictionScore,
         *,
         is_positive: bool,
         key_value: Optional[int] = None,
@@ -223,7 +223,7 @@ class Reactions(_ReactionsBase):
         Args:
             source: Either a `DetectionResult` from `ElhioClient.analyze` or an
                 `PredictionDetail` from `predictions.get()`.
-            item: The `PredictionResultItem` being commented on.
+            item: The `PredictionScore` being commented on.
             is_positive: `True` if the detection was correct.
             key_value: The expected result as an integer key of the target `reactions`
                 map.
@@ -239,7 +239,7 @@ class Reactions(_ReactionsBase):
         prediction_id = self._resolve_source(source, item)
         return self.create(
             prediction_id=prediction_id,
-            target_id=item.target_id,
+            target_id=item.target.id,
             is_positive=is_positive,
             key_value=key_value,
             description=description,
@@ -306,7 +306,7 @@ class AsyncReactions(_ReactionsBase):
     async def create_for(
         self,
         source: ResultSource,
-        item: PredictionResultItem,
+        item: PredictionScore,
         *,
         is_positive: bool,
         key_value: Optional[int] = None,
@@ -318,7 +318,7 @@ class AsyncReactions(_ReactionsBase):
         Args:
             source: Either a `DetectionResult` from `ElhioClient.analyze` or an
                 `PredictionDetail` from `predictions.get()`.
-            item: The `PredictionResultItem` being commented on.
+            item: The `PredictionScore` being commented on.
             is_positive: `True` if the detection was correct.
             key_value: The expected result as an integer key of the target `reactions`
                 map.
@@ -334,7 +334,7 @@ class AsyncReactions(_ReactionsBase):
         prediction_id = self._resolve_source(source, item)
         return await self.create(
             prediction_id=prediction_id,
-            target_id=item.target_id,
+            target_id=item.target.id,
             is_positive=is_positive,
             key_value=key_value,
             description=description,

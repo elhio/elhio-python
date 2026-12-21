@@ -18,6 +18,7 @@ from .filters import (
     IdLike,
     add_bool,
     add_ids,
+    add_search,
     add_sort,
     add_statuses,
     id_list,
@@ -27,12 +28,14 @@ from .filters import (
     validate_pagination,
 )
 from .models import (
+    MediaCategory,
     SortOrder,
     Space,
     SpaceDetail,
     SpaceOrder,
     SpacePage,
     SpaceStatus,
+    coerce_enum,
     ensure_bool,
 )
 from .transport import AsyncTransport, SyncTransport
@@ -51,8 +54,14 @@ NAME_MAX_LENGTH = 50
 #: Maximum length for a space description.
 DESCRIPTION_MAX_LENGTH = 2000
 
+#: The largest `max_media_size` the API accepts, in bytes.
+MAX_MEDIA_SIZE = 2_147_483_647
+
 #: A type alias for space statuses.
 StatusLike = Union[SpaceStatus, str]
+
+#: A type alias for media categories.
+MediaLike = Union[MediaCategory, str]
 
 
 class _SpacesBase:
@@ -82,6 +91,8 @@ class _SpacesBase:
         predictor_id: Optional[IdLike],
         is_public: Optional[bool],
         is_default: Optional[bool],
+        search: Optional[str],
+        include_organizations: Optional[bool],
         statuses: Optional[Sequence[StatusLike]],
         sort_by: Optional[Union[SpaceOrder, str]],
         sort_order: Optional[Union[SortOrder, str]],
@@ -100,6 +111,10 @@ class _SpacesBase:
             predictor_id: Only spaces using this predictor.
             is_public: Filter by public visibility.
             is_default: Filter to default spaces.
+            search: Only spaces whose name contains this, ignoring case.
+            include_organizations: With no owner given, also the spaces of the
+                organizations you are an active member of, private ones included. For
+                a user only.
             statuses: Keep only these statuses.
             sort_by: The field to sort the results by.
             sort_order: The direction to sort the results.
@@ -125,6 +140,8 @@ class _SpacesBase:
         )
         add_bool(params, "is_public", is_public)
         add_bool(params, "is_default", is_default)
+        add_bool(params, "include_organizations", include_organizations)
+        add_search(params, search)
         add_statuses(params, statuses, SpaceStatus)
         add_sort(params, sort_by, sort_order, SpaceOrder)
         return params
@@ -139,6 +156,8 @@ class _SpacesBase:
         user_id: Optional[IdLike],
         organization_id: Optional[IdLike],
         enabled_target_ids: Optional[Sequence[IdLike]],
+        enabled_media: Optional[Sequence[MediaLike]],
+        max_media_size: Optional[int],
         dedicated_runner_ids: Optional[Sequence[IdLike]],
     ) -> Dict[str, Any]:
         """
@@ -155,6 +174,10 @@ class _SpacesBase:
             user_id: The owning user. Mutually exclusive with `organization_id`.
             organization_id: The owning organization.
             enabled_target_ids: The targets to enable in the space.
+            enabled_media: The media categories the space accepts, `"image"` and
+                `"video"`. Left out, the space accepts what its predictor supports.
+            max_media_size: The largest upload the space accepts in bytes. Left out, the
+                space sets no limit of its own.
             dedicated_runner_ids: Allowed for organization spaces only.
 
         Returns:
@@ -204,6 +227,31 @@ class _SpacesBase:
         if target_ids is not None:
             payload["enabled_target_ids"] = target_ids
 
+        if enabled_media is not None:
+            media = [
+                coerce_enum(value, MediaCategory, field="enabled_media").value
+                for value in enabled_media
+            ]
+            if not media:
+                raise ElhioError(
+                    "enabled_media must name at least one category. Leave it out to "
+                    "accept what the predictor supports."
+                )
+            # dict.fromkeys drops duplicates and keeps the order
+            payload["enabled_media"] = list(dict.fromkeys(media))
+
+        if max_media_size is not None:
+            if (
+                isinstance(max_media_size, bool)
+                or not isinstance(max_media_size, int)
+                or not 0 <= max_media_size <= MAX_MEDIA_SIZE
+            ):
+                raise ElhioError(
+                    f"Invalid max_media_size={max_media_size!r}. Expected a number of "
+                    f"bytes between 0 and {MAX_MEDIA_SIZE}"
+                )
+            payload["max_media_size"] = max_media_size
+
         runner_ids = id_list(dedicated_runner_ids, field="dedicated_runner_ids")
         if runner_ids:
             if user_id is not None:
@@ -251,6 +299,8 @@ class Spaces(_SpacesBase):
         user_id: Optional[IdLike] = None,
         organization_id: Optional[IdLike] = None,
         enabled_target_ids: Optional[Sequence[IdLike]] = None,
+        enabled_media: Optional[Sequence[MediaLike]] = None,
+        max_media_size: Optional[int] = None,
         dedicated_runner_ids: Optional[Sequence[IdLike]] = None,
     ) -> Space:
         """
@@ -271,6 +321,10 @@ class Spaces(_SpacesBase):
             organization_id: The owning organization.
             enabled_target_ids: Targets to enable from `Targets.list`. Duplicates are
                 dropped and the order is preserved.
+            enabled_media: The media categories the space accepts, `"image"` and
+                `"video"`. Left out, the space accepts what its predictor supports.
+            max_media_size: The largest upload the space accepts in bytes. Left out, the
+                space sets no limit of its own.
             dedicated_runner_ids: Allowed for organization spaces only. Rejected for
                 user spaces.
 
@@ -312,6 +366,8 @@ class Spaces(_SpacesBase):
             user_id=user_id,
             organization_id=organization_id,
             enabled_target_ids=enabled_target_ids,
+            enabled_media=enabled_media,
+            max_media_size=max_media_size,
             dedicated_runner_ids=dedicated_runner_ids,
         )
         # never retried: creating a space is not idempotent, so replaying a timed-out
@@ -327,6 +383,8 @@ class Spaces(_SpacesBase):
         predictor_id: Optional[IdLike] = None,
         is_public: Optional[bool] = None,
         is_default: Optional[bool] = None,
+        search: Optional[str] = None,
+        include_organizations: Optional[bool] = None,
         statuses: Optional[Sequence[StatusLike]] = None,
         sort_by: Optional[Union[SpaceOrder, str]] = None,
         sort_order: Optional[Union[SortOrder, str]] = None,
@@ -347,6 +405,10 @@ class Spaces(_SpacesBase):
             predictor_id: Only spaces using this predictor.
             is_public: Filter by public visibility. Accepts `True` or `False`.
             is_default: Filter to default spaces. Accepts `True` or `False`.
+            search: Only spaces whose name contains this, ignoring case.
+            include_organizations: With no owner given, also the spaces of the
+                organizations you are an active member of, private ones included. For
+                a user only.
             statuses: Keep only these statuses. Publicly only `"active"` exists.
             sort_by: Valid options include `"name"` or `"created_at"`. Server default:
                 `"created_at"`.
@@ -367,6 +429,8 @@ class Spaces(_SpacesBase):
             predictor_id=predictor_id,
             is_public=is_public,
             is_default=is_default,
+            search=search,
+            include_organizations=include_organizations,
             statuses=statuses,
             sort_by=sort_by,
             sort_order=sort_order,
@@ -402,6 +466,8 @@ class Spaces(_SpacesBase):
         predictor_id: Optional[IdLike] = None,
         is_public: Optional[bool] = None,
         is_default: Optional[bool] = None,
+        search: Optional[str] = None,
+        include_organizations: Optional[bool] = None,
         statuses: Optional[Sequence[StatusLike]] = None,
         sort_by: Optional[Union[SpaceOrder, str]] = None,
         sort_order: Optional[Union[SortOrder, str]] = None,
@@ -416,6 +482,10 @@ class Spaces(_SpacesBase):
             predictor_id: Only spaces using this predictor.
             is_public: Filter by public visibility.
             is_default: Filter to default spaces.
+            search: Only spaces whose name contains this, ignoring case.
+            include_organizations: With no owner given, also the spaces of the
+                organizations you are an active member of, private ones included. For
+                a user only.
             statuses: Keep only these statuses.
             sort_by: The field to sort the results by.
             sort_order: The direction to sort the results.
@@ -436,6 +506,8 @@ class Spaces(_SpacesBase):
                 predictor_id=predictor_id,
                 is_public=is_public,
                 is_default=is_default,
+                search=search,
+                include_organizations=include_organizations,
                 statuses=statuses,
                 sort_by=sort_by,
                 sort_order=sort_order,
@@ -486,6 +558,8 @@ class AsyncSpaces(_SpacesBase):
         user_id: Optional[IdLike] = None,
         organization_id: Optional[IdLike] = None,
         enabled_target_ids: Optional[Sequence[IdLike]] = None,
+        enabled_media: Optional[Sequence[MediaLike]] = None,
+        max_media_size: Optional[int] = None,
         dedicated_runner_ids: Optional[Sequence[IdLike]] = None,
     ) -> Space:
         """
@@ -499,6 +573,10 @@ class AsyncSpaces(_SpacesBase):
             user_id: The owning user. Mutually exclusive with `organization_id`.
             organization_id: The owning organization.
             enabled_target_ids: The targets to enable in the space.
+            enabled_media: The media categories the space accepts, `"image"` and
+                `"video"`. Left out, the space accepts what its predictor supports.
+            max_media_size: The largest upload the space accepts in bytes. Left out, the
+                space sets no limit of its own.
             dedicated_runner_ids: Allowed for organization spaces only.
 
         Returns:
@@ -518,6 +596,8 @@ class AsyncSpaces(_SpacesBase):
             user_id=user_id,
             organization_id=organization_id,
             enabled_target_ids=enabled_target_ids,
+            enabled_media=enabled_media,
+            max_media_size=max_media_size,
             dedicated_runner_ids=dedicated_runner_ids,
         )
         # never retried: see the note on Spaces.create
@@ -532,6 +612,8 @@ class AsyncSpaces(_SpacesBase):
         predictor_id: Optional[IdLike] = None,
         is_public: Optional[bool] = None,
         is_default: Optional[bool] = None,
+        search: Optional[str] = None,
+        include_organizations: Optional[bool] = None,
         statuses: Optional[Sequence[StatusLike]] = None,
         sort_by: Optional[Union[SpaceOrder, str]] = None,
         sort_order: Optional[Union[SortOrder, str]] = None,
@@ -547,6 +629,10 @@ class AsyncSpaces(_SpacesBase):
             predictor_id: Only spaces using this predictor.
             is_public: Filter by public visibility.
             is_default: Filter to default spaces.
+            search: Only spaces whose name contains this, ignoring case.
+            include_organizations: With no owner given, also the spaces of the
+                organizations you are an active member of, private ones included. For
+                a user only.
             statuses: Keep only these statuses.
             sort_by: The field to sort the results by.
             sort_order: The direction to sort the results.
@@ -562,6 +648,8 @@ class AsyncSpaces(_SpacesBase):
             predictor_id=predictor_id,
             is_public=is_public,
             is_default=is_default,
+            search=search,
+            include_organizations=include_organizations,
             statuses=statuses,
             sort_by=sort_by,
             sort_order=sort_order,
@@ -596,6 +684,8 @@ class AsyncSpaces(_SpacesBase):
         predictor_id: Optional[IdLike] = None,
         is_public: Optional[bool] = None,
         is_default: Optional[bool] = None,
+        search: Optional[str] = None,
+        include_organizations: Optional[bool] = None,
         statuses: Optional[Sequence[StatusLike]] = None,
         sort_by: Optional[Union[SpaceOrder, str]] = None,
         sort_order: Optional[Union[SortOrder, str]] = None,
@@ -610,6 +700,10 @@ class AsyncSpaces(_SpacesBase):
             predictor_id: Only spaces using this predictor.
             is_public: Filter by public visibility.
             is_default: Filter to default spaces.
+            search: Only spaces whose name contains this, ignoring case.
+            include_organizations: With no owner given, also the spaces of the
+                organizations you are an active member of, private ones included. For
+                a user only.
             statuses: Keep only these statuses.
             sort_by: The field to sort the results by.
             sort_order: The direction to sort the results.
@@ -626,6 +720,8 @@ class AsyncSpaces(_SpacesBase):
                 predictor_id=predictor_id,
                 is_public=is_public,
                 is_default=is_default,
+                search=search,
+                include_organizations=include_organizations,
                 statuses=statuses,
                 sort_by=sort_by,
                 sort_order=sort_order,

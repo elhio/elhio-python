@@ -22,7 +22,8 @@ from elhio import (
     ElhioServerError,
     Engine,
     PredictionDetail,
-    PredictionResultItem,
+    PredictionScore,
+    PredictionTargetRef,
     Share,
     ShareOrder,
 )
@@ -31,6 +32,7 @@ from .conftest import (
     API_KEY,
     BASE_URL,
     ORG_ID,
+    PICTURE_URL,
     PREDICTION_ID,
     SHARE_ID,
     TARGET_ID,
@@ -58,8 +60,12 @@ def api_result(**overrides):
     payload = {
         "engine": Engine.API,
         "prediction_id": PREDICTION_ID,
-        "results": [
-            PredictionResultItem(target_id=TARGET_ID, score=87, label="Deepfake")
+        "scores": [
+            PredictionScore(
+                target=PredictionTargetRef(id=TARGET_ID, name="Deepfake"),
+                score=87,
+                label="Deepfake",
+            )
         ],
     }
     payload.update(overrides)
@@ -84,11 +90,13 @@ def test_list_parses_shares_and_nested_result(client):
     share = page[0]
     assert share.id == SHARE_ID
     assert share.share_url == "https://elhio.com/s/abc123"
-    assert share.target_name == "Deepfake"
     assert share.expires_in == 7
-    assert isinstance(share.result, PredictionResultItem)
-    assert share.result.score == 87
-    assert share.result.label == "Deepfake"
+    assert share.picture_url == PICTURE_URL
+    assert isinstance(share.score, PredictionScore)
+    assert share.score.target.id == TARGET_ID
+    assert share.score.target.name == "Deepfake"
+    assert share.score.score == 87
+    assert share.score.label == "AI-generated or manipulated"
 
 
 @respx.mock
@@ -336,7 +344,7 @@ def test_create_for_from_detection_result(client):
     )
     result = api_result()
 
-    client.shares.create_for(result, result.results[0], expires_in=1)
+    client.shares.create_for(result, result.scores[0], expires_in=1)
 
     assert body_of(route) == {
         "prediction_id": str(PREDICTION_ID),
@@ -353,7 +361,7 @@ def test_create_for_from_prediction_detail(client):
     )
     detail = PredictionDetail.model_validate(detail_response())
 
-    client.shares.create_for(detail, detail.result_payload.results[0])
+    client.shares.create_for(detail, detail.scores[0])
 
     assert body_of(route) == {
         "prediction_id": str(PREDICTION_ID),
@@ -364,12 +372,14 @@ def test_create_for_from_prediction_detail(client):
 @respx.mock
 def test_create_for_rejects_foreign_item(client):
     """
-    Ensure create_for rejects a PredictionResultItem that does not belong to the source
+    Ensure create_for rejects a PredictionScore that does not belong to the source
     prediction.
     """
     route = respx.post(SHARES_URL).mock(return_value=httpx.Response(200))
     result = api_result()
-    stranger = PredictionResultItem(target_id=uuid4(), score=1, label="Other")
+    stranger = PredictionScore(
+        target=PredictionTargetRef(id=uuid4(), name="Other"), score=1, label="Other"
+    )
 
     with pytest.raises(ElhioError, match="is not part of this prediction's results"):
         client.shares.create_for(result, stranger)
@@ -383,11 +393,17 @@ def test_create_for_rejects_local_result(client):
     route = respx.post(SHARES_URL).mock(return_value=httpx.Response(200))
     local = DetectionResult(
         engine=Engine.LOCAL,
-        results=[PredictionResultItem(target_id=TARGET_ID, score=10, label="safe")],
+        scores=[
+            PredictionScore(
+                target=PredictionTargetRef(id=TARGET_ID, name="safe"),
+                score=10,
+                label="safe",
+            )
+        ],
     )
 
     with pytest.raises(ElhioError, match="local engine"):
-        client.shares.create_for(local, local.results[0])
+        client.shares.create_for(local, local.scores[0])
 
     assert not route.called
 
@@ -395,13 +411,15 @@ def test_create_for_rejects_local_result(client):
 @respx.mock
 def test_create_for_rejects_prediction_without_results(client):
     """
-    Ensure create_for raises an error if the prediction detail has no result payload.
+    Ensure create_for raises an error if the prediction detail has no scores yet.
     """
     route = respx.post(SHARES_URL).mock(return_value=httpx.Response(200))
     detail = PredictionDetail.model_validate(
-        detail_response(status="processing", result_payload=None)
+        detail_response(status="processing", scores=[], overlays=[])
     )
-    item = PredictionResultItem(target_id=TARGET_ID, score=1, label="x")
+    item = PredictionScore(
+        target=PredictionTargetRef(id=TARGET_ID, name="x"), score=1, label="x"
+    )
 
     with pytest.raises(ElhioError, match="available: none"):
         client.shares.create_for(detail, item)
@@ -468,16 +486,16 @@ def test_iter_all_walks_pages(client):
             httpx.Response(
                 200,
                 json=page_response(
-                    [share_response(target_name=f"s{i}") for i in range(2)], 3
+                    [share_response(space_name=f"s{i}") for i in range(2)], 3
                 ),
             ),
             httpx.Response(
-                200, json=page_response([share_response(target_name="s2")], 3)
+                200, json=page_response([share_response(space_name="s2")], 3)
             ),
         ]
     )
 
-    names = [s.target_name for s in client.shares.iter_all(page_size=2)]
+    names = [s.space_name for s in client.shares.iter_all(page_size=2)]
 
     assert names == ["s0", "s1", "s2"]
     assert route.call_count == 2
@@ -515,9 +533,7 @@ async def test_async_create_and_create_for(async_client):
     assert body_of(route)["prediction_id"] == str(PREDICTION_ID)
 
     detail = PredictionDetail.model_validate(detail_response())
-    share = await async_client.shares.create_for(
-        detail, detail.result_payload.results[0], expires_in=2
-    )
+    share = await async_client.shares.create_for(detail, detail.scores[0], expires_in=2)
 
     assert body_of(route)["expires_in"] == 2
     assert share.id == SHARE_ID
@@ -526,12 +542,14 @@ async def test_async_create_and_create_for(async_client):
 @respx.mock
 async def test_async_create_for_rejects_foreign_item(async_client):
     """
-    Ensure async create_for rejects a PredictionResultItem from a different prediction
+    Ensure async create_for rejects a PredictionScore from a different prediction
     before making a call.
     """
     route = respx.post(SHARES_URL).mock(return_value=httpx.Response(200))
     result = api_result()
-    stranger = PredictionResultItem(target_id=uuid4(), score=1, label="Other")
+    stranger = PredictionScore(
+        target=PredictionTargetRef(id=uuid4(), name="Other"), score=1, label="Other"
+    )
 
     with pytest.raises(ElhioError, match="is not part of this prediction's results"):
         await async_client.shares.create_for(result, stranger)

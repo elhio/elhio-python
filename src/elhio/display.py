@@ -5,8 +5,9 @@ The `show()` function renders inline in Jupyter and falls back to the operating 
 viewer anywhere else. `save()` writes bytes to disk and never opens anything.
 
 Both accept whatever source you already have: a local file, raw bytes, a URL, or a
-result object carrying a `media_url`. Neither requires a configured client. Result media
-lives at plain, unauthenticated URLs, meaning no credentials are involved.
+result carrying a picture, such as a `DetectionResult`, `PredictionDetail`, `Share`, or
+`PredictionOverlay`. Neither requires a configured client. Elhio hands out pictures as
+signed links, meaning no credentials are involved.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, List, Optional, Tuple, Union
+from typing import Any, Optional, Tuple, Union
 
 import httpx
 
@@ -92,18 +93,28 @@ def _fetch(url: str) -> bytes:
     return response.content
 
 
-def _media_url_of(source: Any) -> Optional[str]:
+#: The attributes a result names its picture by, in the order they are looked up:
+#: `picture_url` on a `DetectionResult`, `PredictionDetail` or `Share`, and
+#: `output_url` on a single `PredictionOverlay`.
+_PICTURE_ATTRIBUTES = ("picture_url", "output_url")
+
+
+def _picture_attribute(source: Any) -> Optional[str]:
     """
-    Extract the `media_url` of a result item, share, or anything else exposing one.
+    Name the attribute a result carries its picture under.
 
     This uses duck typing rather than isinstance checks so new models work without
     requiring changes here.
+
+    Args:
+        source: Any accepted source.
+
+    Returns:
+        The attribute name, or `None` when `source` is not a result carrying a picture.
     """
-    return (
-        getattr(source, "media_url", None)
-        if not isinstance(source, (str, bytes))
-        else None
-    )
+    if isinstance(source, (str, bytes)):
+        return None
+    return next((name for name in _PICTURE_ATTRIBUTES if hasattr(source, name)), None)
 
 
 def load_media(
@@ -117,7 +128,8 @@ def load_media(
 
     Args:
         source: A path, raw `bytes`, an open binary file, an HTTP or HTTPS URL,
-            or an object with a `media_url` such as a `PredictionResultItem` or `Share`.
+            or a result carrying a picture: a `DetectionResult`, `PredictionDetail`,
+            `Share`, or `PredictionOverlay`.
         media_type: Skips detection when you already know the type.
         filename: Used for detection and for naming a saved file.
 
@@ -127,19 +139,20 @@ def load_media(
         saved afterwards.
 
     Raises:
-        ElhioError: A result object carries no media, or a URL could not be fetched.
+        ElhioError: A result carries no picture, or a URL could not be fetched.
         UnsupportedMediaTypeError: The media type is not one the API accepts.
     """
-    if not _is_url(source):
-        url = _media_url_of(source)
-        if url is not None:
-            source = url
-        elif hasattr(source, "media_url"):
-            # attribute exists but is None, meaning the result has no image at all
+    attribute = None if _is_url(source) else _picture_attribute(source)
+    if attribute is not None:
+        url = getattr(source, attribute)
+        if url is None:
+            # the result has no picture: a local run, a render not completed, or
+            # files that are gone
             raise ElhioError(
-                f"{type(source).__name__} has no media_url, so there is nothing to "
-                f"show. Not every result includes an image."
+                f"{type(source).__name__} has no {attribute}, so there is nothing to "
+                f"show. Not every result includes a picture."
             )
+        source = url
 
     if isinstance(source, str) and _is_url(source):
         data = _fetch(source)
@@ -147,24 +160,6 @@ def load_media(
         return resolve_media(data, media_type=media_type, filename=filename)
 
     return resolve_media(source, media_type=media_type, filename=filename)
-
-
-def _result_items(source: Any) -> Optional[List[Any]]:
-    """
-    Recognize a whole detection result as opposed to a single item.
-
-    Args:
-        source: Any accepted source.
-
-    Returns:
-        The result items when `source` is a `DetectionResult`, allowing `show()` to
-        render each in turn. It returns `None` for anything else, including a single
-        result item that carries its own `media_url`.
-    """
-    items = getattr(source, "results", None)
-    if isinstance(items, list) and not hasattr(source, "media_url"):
-        return items
-    return None
 
 
 def _in_notebook() -> bool:
@@ -227,8 +222,9 @@ def show(
     Display media inline in Jupyter or in the system viewer elsewhere.
 
     Args:
-        source: A path, `bytes`, a URL, a result item, a `Share`, or a whole
-            `DetectionResult`. A full result shows every item that has an image.
+        source: A path, `bytes`, a URL, or a result carrying a picture. A
+            `DetectionResult` or `PredictionDetail` shows its heatmap, a `Share` its
+            own copy of the picture, and a `PredictionOverlay` its image.
         media_type: Skips detection when you already know the type.
         filename: Used for detection and for naming the temporary file.
         width: Display width in pixels. This is honored only for inline rendering.
@@ -242,25 +238,14 @@ def show(
     Example:
         ```python
         show("photo.jpg")
-        show(result.results[0])
         show(result, width=400)
+        show(share)
         ```
 
     Note:
         HEIC and QuickTime cannot be rendered by most browsers. They will use the system
         viewer even inside a notebook.
     """
-    items = _result_items(source)
-    if items is not None:
-        shown = 0
-        for item in items:
-            if getattr(item, "media_url", None):
-                show(item, width=width, open_viewer=open_viewer)
-                shown += 1
-        if not shown:
-            print("No result in this detection carries an image.")
-        return
-
     data, resolved_type, name = load_media(
         source, media_type=media_type, filename=filename
     )
