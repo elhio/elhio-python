@@ -13,7 +13,7 @@ import time
 from typing import Any, AsyncIterator, Dict, Iterator, Optional, Sequence, Union
 from uuid import UUID
 
-from .exceptions import GuardError, GuardTimeoutError, PredictionFailedError
+from .exceptions import ElhioError, ElhioTimeoutError, PredictionFailedError
 from .filters import (
     MAX_LIMIT,
     DateLike,
@@ -83,14 +83,14 @@ class _PredictionsBase:
             The space id as a string.
 
         Raises:
-            GuardError: Neither source supplied a space id. The message names every way
-                to set it, including the `GUARD_SPACE_ID` environment variable.
+            ElhioError: Neither source supplied a space id. The message names every way
+                to set it, including the `ELHIO_SPACE_ID` environment variable.
         """
         effective = space_id if space_id is not None else self._default_space_id
         if effective is None:
-            raise GuardError(
+            raise ElhioError(
                 "space_id is required. Pass it to this call or set it on the client: "
-                "GuardClient(api_key=..., space_id=...)"
+                "ElhioClient(api_key=..., space_id=...)"
             )
         return str(effective)
 
@@ -114,7 +114,7 @@ class _PredictionsBase:
             supplied.
 
         Raises:
-            GuardError: No space id is available from the call or the client default,
+            ElhioError: No space id is available from the call or the client default,
                 or a dimension is invalid.
         """
         resolved_type = (
@@ -155,7 +155,7 @@ class _PredictionsBase:
             The query dict, omitting every unset filter.
 
         Raises:
-            GuardError: A filter value is invalid.
+            ElhioError: A filter value is invalid.
         """
         validate_pagination(skip, limit)
         reject_too_old(start_date, field="start_date")
@@ -211,21 +211,21 @@ def _dimensions(
         The body fields for the values that were supplied.
 
     Raises:
-        GuardError: Only one of `width` and `height` was given, a side is not a
+        ElhioError: Only one of `width` and `height` was given, a side is not a
             positive integer, or the duration is negative.
     """
     if (width is None) != (height is None):
-        raise GuardError("width and height must be given together")
+        raise ElhioError("width and height must be given together")
     fields: Dict[str, Any] = {}
     if width is not None and height is not None:
         for name, side in (("width", width), ("height", height)):
             if isinstance(side, bool) or not isinstance(side, int) or side <= 0:
-                raise GuardError(f"Invalid {name}={side!r}. Expected a positive int")
+                raise ElhioError(f"Invalid {name}={side!r}. Expected a positive int")
         fields["width"] = width
         fields["height"] = height
     if duration_seconds is not None:
         if isinstance(duration_seconds, bool) or duration_seconds < 0:
-            raise GuardError(
+            raise ElhioError(
                 f"Invalid duration_seconds={duration_seconds!r}. Expected 0 or greater"
             )
         fields["duration_seconds"] = float(duration_seconds)
@@ -303,8 +303,8 @@ class Predictions(_PredictionsBase):
             The created prediction, including the one-time `upload_data`.
 
         Raises:
-            GuardError: No space id is available, or a dimension is invalid.
-            GuardAPIError: The API rejected the request, for example with a 413 when
+            ElhioError: No space id is available, or a dimension is invalid.
+            ElhioAPIError: The API rejected the request, for example with a 413 when
                 the media is larger than the space allows or its long side has no
                 price.
 
@@ -344,7 +344,7 @@ class Predictions(_PredictionsBase):
             filename: Name for the multipart file part.
 
         Raises:
-            GuardUploadError: Storage rejected the upload.
+            ElhioUploadError: Storage rejected the upload.
             UnsupportedMediaTypeError: The media type is not one the API accepts.
         """
         data, _, name = resolve_media(source, media_type=media_type, filename=filename)
@@ -361,7 +361,7 @@ class Predictions(_PredictionsBase):
             The prediction, which is now processing.
 
         Raises:
-            GuardNotFoundError: Unknown prediction, or not owned by you.
+            ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
         data = self._transport.request("POST", f"{_BASE}/{prediction_id}/confirm")
         return Prediction.model_validate(data)
@@ -380,7 +380,7 @@ class Predictions(_PredictionsBase):
             The id and current status of the prediction.
 
         Raises:
-            GuardNotFoundError: Unknown prediction, or not owned by you.
+            ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
         data = self._transport.request("GET", f"{_BASE}/{prediction_id}/status")
         return PredictionStatusResponse.model_validate(data)
@@ -397,7 +397,7 @@ class Predictions(_PredictionsBase):
             `payed_tokens` carries the actual cost.
 
         Raises:
-            GuardNotFoundError: Unknown prediction, or not owned by you.
+            ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
         data = self._transport.request("GET", f"{_BASE}/{prediction_id}")
         return PredictionDetail.model_validate(data)
@@ -536,7 +536,7 @@ class Predictions(_PredictionsBase):
 
         Raises:
             PredictionFailedError: The prediction ended as `failed` or `canceled`.
-            GuardTimeoutError: The specified timeout seconds elapsed without reaching a
+            ElhioTimeoutError: The specified timeout seconds elapsed without reaching a
                 terminal status.
         """
         deadline = time.monotonic() + timeout
@@ -546,7 +546,7 @@ class Predictions(_PredictionsBase):
             if done is not None:
                 return done
             if time.monotonic() + interval >= deadline:
-                raise GuardTimeoutError(
+                raise ElhioTimeoutError(
                     f"Prediction {prediction_id} did not complete within {timeout}s "
                     f"(last status: {status.status.value})",
                     prediction_id=_as_uuid(prediction_id),
@@ -607,8 +607,8 @@ class AsyncPredictions(_PredictionsBase):
             The created prediction, including the one-time `upload_data`.
 
         Raises:
-            GuardError: No space id is available, or a dimension is invalid.
-            GuardAPIError: The API rejected the request, for example with a 413 when
+            ElhioError: No space id is available, or a dimension is invalid.
+            ElhioAPIError: The API rejected the request, for example with a 413 when
                 the media is larger than the space allows or its long side has no
                 price.
 
@@ -648,7 +648,7 @@ class AsyncPredictions(_PredictionsBase):
             filename: Name for the multipart file part.
 
         Raises:
-            GuardUploadError: Storage rejected the upload.
+            ElhioUploadError: Storage rejected the upload.
             UnsupportedMediaTypeError: The media type is not one the API accepts.
         """
         data, _, name = resolve_media(source, media_type=media_type, filename=filename)
@@ -665,7 +665,7 @@ class AsyncPredictions(_PredictionsBase):
             The prediction, which is now processing.
 
         Raises:
-            GuardNotFoundError: Unknown prediction, or not owned by you.
+            ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
         data = await self._transport.request("POST", f"{_BASE}/{prediction_id}/confirm")
         return Prediction.model_validate(data)
@@ -684,7 +684,7 @@ class AsyncPredictions(_PredictionsBase):
             The id and current status of the prediction.
 
         Raises:
-            GuardNotFoundError: Unknown prediction, or not owned by you.
+            ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
         data = await self._transport.request("GET", f"{_BASE}/{prediction_id}/status")
         return PredictionStatusResponse.model_validate(data)
@@ -701,7 +701,7 @@ class AsyncPredictions(_PredictionsBase):
             `payed_tokens` carries the actual cost.
 
         Raises:
-            GuardNotFoundError: Unknown prediction, or not owned by you.
+            ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
         data = await self._transport.request("GET", f"{_BASE}/{prediction_id}")
         return PredictionDetail.model_validate(data)
@@ -837,7 +837,7 @@ class AsyncPredictions(_PredictionsBase):
 
         Raises:
             PredictionFailedError: The prediction ended as `failed` or `canceled`.
-            GuardTimeoutError: The deadline passed while it was still running.
+            ElhioTimeoutError: The deadline passed while it was still running.
 
         Note:
             This method sleeps with `asyncio.sleep`, ensuring that waiting never blocks
@@ -850,7 +850,7 @@ class AsyncPredictions(_PredictionsBase):
             if done is not None:
                 return done
             if time.monotonic() + interval >= deadline:
-                raise GuardTimeoutError(
+                raise ElhioTimeoutError(
                     f"Prediction {prediction_id} did not complete within {timeout}s "
                     f"(last status: {status.status.value})",
                     prediction_id=_as_uuid(prediction_id),

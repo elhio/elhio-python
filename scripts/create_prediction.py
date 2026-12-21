@@ -8,16 +8,16 @@ scores. Be aware that running this against a live API will spend real tokens. Yo
 pass `--list-only` to see the cost estimate without creating anything, or use
 `--engine local` to run the detection on your device for free.
 
-Only `GUARD_API_KEY` and a space ID are required. Everything else resolves through the
+Only `ELHIO_API_KEY` and a space ID are required. Everything else resolves through the
 standard client precedence using arguments, the environment, or a `.env` file. The
-media file is taken from the first argument or the `GUARD_MEDIA` environment variable.
+media file is taken from the first argument or the `ELHIO_MEDIA` environment variable.
 
 Example:
     ```bash
     # preview the cost without creating anything
     uv run python scripts/create_prediction.py photo.jpg --list-only
 
-    # run the prediction against the cloud API
+    # run the prediction against the Elhio API
     uv run python scripts/create_prediction.py photo.jpg
     uv run python scripts/create_prediction.py photo.jpg --space-id <uuid>
 
@@ -34,19 +34,19 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from guard_client import GuardClient, GuardError, probe_media, read_env_file
+from elhio import ElhioClient, ElhioError, probe_media, read_env_file
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("media", nargs="?", help="media file; defaults to GUARD_MEDIA")
-    parser.add_argument("--space-id", help="the space to run in; or GUARD_SPACE_ID")
+    parser.add_argument("media", nargs="?", help="media file; defaults to ELHIO_MEDIA")
+    parser.add_argument("--space-id", help="the space to run in; or ELHIO_SPACE_ID")
     parser.add_argument("--user-id", help="create a user-owned prediction")
     parser.add_argument(
         "--account-id", help="create a service-account-owned prediction"
     )
     parser.add_argument(
-        "--engine", choices=["cloud", "local"], help="client default: cloud"
+        "--engine", choices=["api", "local"], help="client default: api"
     )
     parser.add_argument(
         "--timeout", type=float, help="seconds to wait for processing to finish"
@@ -66,9 +66,9 @@ def from_env(name: str) -> Optional[str]:
 
 def media_path(argument: Optional[str]) -> Path:
     """The one setting the client does not resolve for us."""
-    media = argument or from_env("GUARD_MEDIA")
+    media = argument or from_env("ELHIO_MEDIA")
     if not media:
-        sys.exit("Pass a media file path as the first argument or set GUARD_MEDIA")
+        sys.exit("Pass a media file path as the first argument or set ELHIO_MEDIA")
 
     path = Path(media)
     if not path.is_file():
@@ -86,7 +86,7 @@ def print_media(path: Path) -> None:
     print(f"  frames  {info.frames} ({info.duration_seconds:.1f}s)")
 
 
-def print_space(client: GuardClient, space_id: str, media: Path) -> None:
+def print_space(client: ElhioClient, space_id: str, media: Path) -> None:
     """Show the space this will run in, and what it is expected to cost."""
     space = client.spaces.get(space_id)
     targets = ", ".join(target.name for target in space.enabled_targets) or "-"
@@ -106,14 +106,14 @@ def main() -> int:
     media = media_path(args.media)
     local = args.engine == "local"
 
-    space_id = args.space_id or from_env("GUARD_SPACE_ID")
+    space_id = args.space_id or from_env("ELHIO_SPACE_ID")
     if not local and not space_id:
         sys.exit(
-            "Pass --space-id or set GUARD_SPACE_ID (scripts/list_spaces.py finds one)"
+            "Pass --space-id or set ELHIO_SPACE_ID (scripts/list_spaces.py finds one)"
         )
 
     try:
-        with GuardClient(space_id=space_id, engine=args.engine) as client:
+        with ElhioClient(space_id=space_id, engine=args.engine) as client:
             print(f"Connected to {client.base_url}\n")
 
             print_media(media)
@@ -141,7 +141,7 @@ def main() -> int:
             if not result.results:
                 print("  (no results returned)")
             print(f"  max_score {result.max_score}")
-    except GuardError as exc:
+    except ElhioError as exc:
         # Covers a missing API key or space id too, which the client reports itself.
         print(f"\nFAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1

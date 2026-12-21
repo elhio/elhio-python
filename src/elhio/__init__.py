@@ -1,12 +1,15 @@
 """
-A Python client for Elhio's Guard visual safety detection API.
+A Python client for Elhio, which checks images and videos for problematic content.
+
+Elhio spots AI-generated, violent and explicit media, either through its API or, with
+the `local` extra, on your own device.
 
 Quick start:
 
 ```python
-from guard_client import GuardClient
+from elhio import ElhioClient
 
-with GuardClient(api_key="...", space_id="...") as client:
+with ElhioClient(api_key="...", space_id="...") as client:
     result = client.analyze("photo.jpg")
     for item in result.results:
         print(item.label, item.score)
@@ -15,25 +18,25 @@ with GuardClient(api_key="...", space_id="...") as client:
 
 from importlib.metadata import PackageNotFoundError, version
 
-from .client import AsyncGuardClient, GuardClient
+from .client import AsyncElhioClient, ElhioClient
 from .display import BROWSER_RENDERABLE, load_media, save, show
 from .env import DEFAULT_ENV_FILE, ENV_FILE_VAR, EnvSource, read_env_file
 from .exceptions import (
-    GuardAPIError,
-    GuardAuthError,
-    GuardConflictError,
-    GuardConnectionError,
-    GuardError,
-    GuardLocalEngineError,
-    GuardLocalModelError,
-    GuardMediaDecodeError,
-    GuardNotFoundError,
-    GuardPaymentRequiredError,
-    GuardRateLimitError,
-    GuardServerError,
-    GuardTimeoutError,
-    GuardUploadError,
-    GuardValidationError,
+    ElhioAPIError,
+    ElhioAuthError,
+    ElhioConflictError,
+    ElhioConnectionError,
+    ElhioError,
+    ElhioLocalEngineError,
+    ElhioLocalModelError,
+    ElhioMediaDecodeError,
+    ElhioNotFoundError,
+    ElhioPaymentRequiredError,
+    ElhioRateLimitError,
+    ElhioServerError,
+    ElhioTimeoutError,
+    ElhioUploadError,
+    ElhioValidationError,
     LocalEngineNotInstalledError,
     PredictionFailedError,
     UnsupportedMediaTypeError,
@@ -103,7 +106,7 @@ from .tokens import (
 from .transport import DEFAULT_BASE_URL
 
 try:
-    __version__ = version("guard-client")
+    __version__ = version("elhio")
 except PackageNotFoundError:  # pragma: running from an uninstalled checkout
     __version__ = "0.0.0+unknown"
 
@@ -118,8 +121,8 @@ __all__ = [
     "MAX_LONG_SIDE",
     "RESOLUTION_TIERS",
     "SUPPORTED_MEDIA_TYPES",
-    "GuardClient",
-    "AsyncGuardClient",
+    "ElhioClient",
+    "AsyncElhioClient",
     "Predictions",
     "AsyncPredictions",
     "Spaces",
@@ -188,21 +191,21 @@ __all__ = [
     "TargetPage",
     "TargetStatus",
     "PredictionFailedError",
-    "GuardAPIError",
-    "GuardAuthError",
-    "GuardConflictError",
-    "GuardConnectionError",
-    "GuardError",
-    "GuardLocalEngineError",
-    "GuardLocalModelError",
-    "GuardMediaDecodeError",
-    "GuardNotFoundError",
-    "GuardPaymentRequiredError",
-    "GuardRateLimitError",
-    "GuardServerError",
-    "GuardTimeoutError",
-    "GuardUploadError",
-    "GuardValidationError",
+    "ElhioAPIError",
+    "ElhioAuthError",
+    "ElhioConflictError",
+    "ElhioConnectionError",
+    "ElhioError",
+    "ElhioLocalEngineError",
+    "ElhioLocalModelError",
+    "ElhioMediaDecodeError",
+    "ElhioNotFoundError",
+    "ElhioPaymentRequiredError",
+    "ElhioRateLimitError",
+    "ElhioServerError",
+    "ElhioTimeoutError",
+    "ElhioUploadError",
+    "ElhioValidationError",
     "LocalEngineNotInstalledError",
     "UnsupportedMediaTypeError",
     "__version__",

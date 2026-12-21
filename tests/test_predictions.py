@@ -11,10 +11,10 @@ import httpx
 import pytest
 import respx
 
-from guard_client import (
+from elhio import (
     MAX_HISTORY,
-    GuardError,
-    GuardTimeoutError,
+    ElhioError,
+    ElhioTimeoutError,
     MediaType,
     PredictionFailedError,
     PredictionStatus,
@@ -38,12 +38,12 @@ PREDICTIONS_URL = f"{BASE_URL}/api/v1/predictions"
 @pytest.fixture(autouse=True)
 def no_sleep(monkeypatch):
     """Polling tests should not actually wait."""
-    monkeypatch.setattr("guard_client.predictions.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.predictions.time.sleep", lambda _: None)
 
     async def _async_sleep(_):
         return None
 
-    monkeypatch.setattr("guard_client.predictions.asyncio.sleep", _async_sleep)
+    monkeypatch.setattr("elhio.predictions.asyncio.sleep", _async_sleep)
 
 
 @respx.mock
@@ -115,7 +115,7 @@ def test_create_rejects_invalid_dimensions(client, kwargs, message):
     """Verify invalid dimensions are refused before any request is sent."""
     with respx.mock(assert_all_called=False) as router:
         route = router.post(PREDICTIONS_URL)
-        with pytest.raises(GuardError, match=message):
+        with pytest.raises(ElhioError, match=message):
             client.predictions.create(
                 media_type=MediaType.PNG, media_size=1024, **kwargs
             )
@@ -164,11 +164,11 @@ def test_create_overrides_default_space(client):
 
 def test_create_without_space_id_raises():
     """Check that omitting a space ID completely raises a local validation error."""
-    from guard_client import GuardClient
+    from elhio import ElhioClient
 
-    bare = GuardClient(api_key="k", base_url=BASE_URL)
+    bare = ElhioClient(api_key="k", base_url=BASE_URL)
     try:
-        with pytest.raises(GuardError, match="space_id is required"):
+        with pytest.raises(ElhioError, match="space_id is required"):
             bare.predictions.create(media_type=MediaType.PNG, media_size=1)
     finally:
         bare.close()
@@ -400,7 +400,7 @@ def test_list_rejects_start_date_beyond_retention(client, too_old):
     """The API keeps one year of history and returns 400 for anything older."""
     route = respx.get(PREDICTIONS_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="only 365 days of history"):
+    with pytest.raises(ElhioError, match="only 365 days of history"):
         client.predictions.list(start_date=too_old)
 
     assert not route.called
@@ -458,7 +458,7 @@ def test_list_rejects_invalid_sort(client):
     """Ensure that an invalid sort order raises an error before hitting the network."""
     route = respx.get(PREDICTIONS_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="Invalid sort_order"):
+    with pytest.raises(ElhioError, match="Invalid sort_order"):
         client.predictions.list(sort_order="sideways")
 
     assert not route.called
@@ -519,7 +519,7 @@ def test_wait_until_done_times_out(client):
         return_value=httpx.Response(200, json=status_response("processing"))
     )
 
-    with pytest.raises(GuardTimeoutError) as exc_info:
+    with pytest.raises(ElhioTimeoutError) as exc_info:
         client.predictions.wait_until_done(PREDICTION_ID, interval=10.0, timeout=0.0)
 
     assert exc_info.value.prediction_id == PREDICTION_ID
@@ -553,12 +553,12 @@ async def test_async_wait_until_done_uses_asyncio_sleep(async_client, monkeypatc
     async def _tracking_sleep(delay):
         calls.append(delay)
 
-    monkeypatch.setattr("guard_client.predictions.asyncio.sleep", _tracking_sleep)
+    monkeypatch.setattr("elhio.predictions.asyncio.sleep", _tracking_sleep)
 
     def _boom(_):
         raise AssertionError("async path must not call time.sleep")
 
-    monkeypatch.setattr("guard_client.predictions.time.sleep", _boom)
+    monkeypatch.setattr("elhio.predictions.time.sleep", _boom)
 
     respx.get(f"{PREDICTIONS_URL}/{PREDICTION_ID}/status").mock(
         side_effect=[
@@ -596,6 +596,6 @@ async def test_async_upload(async_client):
 
 def _make_prediction():
     """Helper to build a valid PredictionCreateResponse for testing."""
-    from guard_client import PredictionCreateResponse
+    from elhio import PredictionCreateResponse
 
     return PredictionCreateResponse.model_validate(create_response())

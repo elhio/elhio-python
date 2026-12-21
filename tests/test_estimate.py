@@ -8,7 +8,7 @@ import httpx
 import pytest
 import respx
 
-from guard_client import GuardClient, GuardError
+from elhio import ElhioClient, ElhioError
 
 from .conftest import API_KEY, BASE_URL, SPACE_ID, png_bytes, space_detail_response
 
@@ -70,9 +70,9 @@ def test_missing_multiplier_and_space_raises_before_any_call():
     missing.
     """
     route = respx.get(SPACE_URL).mock(return_value=httpx.Response(200))
-    bare = GuardClient(api_key=API_KEY, base_url=BASE_URL)
+    bare = ElhioClient(api_key=API_KEY, base_url=BASE_URL)
     try:
-        with pytest.raises(GuardError, match="multiplier is required"):
+        with pytest.raises(ElhioError, match="multiplier is required"):
             bare.estimate_tokens(frames=1, width=800, height=600)
     finally:
         bare.close()
@@ -89,7 +89,7 @@ def test_space_without_multiplier_raises(client):
         )
     )
 
-    with pytest.raises(GuardError, match="no predictor_multiplier"):
+    with pytest.raises(ElhioError, match="no predictor_multiplier"):
         client.estimate_tokens(frames=1, width=800, height=600)
 
 
@@ -168,7 +168,7 @@ def test_no_source_and_no_dimensions_raises(client):
     Verify that an error is raised if neither a media source nor dimensions are
     provided.
     """
-    with pytest.raises(GuardError, match="Nothing to estimate from"):
+    with pytest.raises(ElhioError, match="Nothing to estimate from"):
         client.estimate_tokens(multiplier=1)
 
 
@@ -193,7 +193,7 @@ def test_above_top_tier_raises(client):
         return_value=httpx.Response(200, json=space_detail_response())
     )
 
-    with pytest.raises(GuardError, match="exceeds the largest tier"):
+    with pytest.raises(ElhioError, match="exceeds the largest tier"):
         client.estimate_tokens(frames=1, width=4096, height=2160, multiplier=1)
 
 

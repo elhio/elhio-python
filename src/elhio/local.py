@@ -3,7 +3,7 @@ Wrapper around the optional on-device detection engine.
 
 The engine itself lives in a separate repo and ships as the `guard-local-detector`
 package (import name `guard_local`). This package is AGPL-3.0 licensed. It is therefore
-an opt-in extra and is imported lazily inside the call. Importing `guard_client` must
+an opt-in extra and is imported lazily inside the call. Importing `elhio` must
 never require it.
 
 This module manages the adaptation from the engine's raw output to `DetectionResult`.
@@ -20,10 +20,10 @@ from uuid import UUID, uuid5
 from pydantic import ValidationError
 
 from .exceptions import (
-    GuardError,
-    GuardLocalEngineError,
-    GuardLocalModelError,
-    GuardMediaDecodeError,
+    ElhioError,
+    ElhioLocalEngineError,
+    ElhioLocalModelError,
+    ElhioMediaDecodeError,
     LocalEngineNotInstalledError,
     UnsupportedMediaTypeError,
 )
@@ -41,7 +41,7 @@ __all__ = ["LocalEngine", "LocalRunner"]
 #: The hint shown when the local engine is requested but not installed.
 _INSTALL_HINT = (
     "The local engine is an optional extra. Install it with:\n"
-    '    pip install "guard-client[local]"'
+    '    pip install "elhio[local]"'
 )
 
 #: A fixed UUID namespace used to derive stable target IDs for local runs. Local runs
@@ -49,22 +49,22 @@ _INSTALL_HINT = (
 #: namespace keeps them reproducible across processes and releases.
 _LOCAL_TARGET_NAMESPACE = UUID("6f9619ff-8b86-d011-b42d-00c04fc964ff")
 
-#: Maps the exception name from `guard_local.exceptions` to the `GuardError` raised in
+#: Maps the exception name from `guard_local.exceptions` to the `ElhioError` raised in
 #: its place. The engine's hierarchy derives from nothing here, so without this map an
-#: `except GuardError` would miss every local failure. `UnsupportedMediaError` maps onto
-#: the type the cloud path already raises for the same mistake, rather than a local-only
+#: `except ElhioError` would miss every local failure. `UnsupportedMediaError` maps onto
+#: the type the API path already raises for the same mistake, rather than a local-only
 #: twin of it.
-_LOCAL_ERROR_MAP: Dict[str, Type[GuardError]] = {
+_LOCAL_ERROR_MAP: Dict[str, Type[ElhioError]] = {
     "UnsupportedMediaError": UnsupportedMediaTypeError,
-    "MediaDecodeError": GuardMediaDecodeError,
-    "ModelLoadError": GuardLocalModelError,
-    "GuardLocalError": GuardLocalEngineError,
+    "MediaDecodeError": ElhioMediaDecodeError,
+    "ModelLoadError": ElhioLocalModelError,
+    "GuardLocalError": ElhioLocalEngineError,
 }
 
 
-def _map_local_error(exc: BaseException) -> Optional[GuardError]:
+def _map_local_error(exc: BaseException) -> Optional[ElhioError]:
     """
-    Find the `GuardError` standing in for an engine exception.
+    Find the `ElhioError` standing in for an engine exception.
 
     This matches on the MRO by module and class name rather than with `isinstance`.
     Importing `guard_local` to get the classes would break the lazy-import guarantee for
@@ -94,13 +94,13 @@ def _map_local_error(exc: BaseException) -> Optional[GuardError]:
 @contextmanager
 def _mapped_local_errors() -> Iterator[None]:
     """
-    Translate engine exceptions into `GuardError` for the enclosed block.
+    Translate engine exceptions into `ElhioError` for the enclosed block.
 
     Yields:
         Nothing. This context manager exists only for its `except` clause.
 
     Raises:
-        GuardLocalEngineError: Or one of its subclasses in place of the engine's own
+        ElhioLocalEngineError: Or one of its subclasses in place of the engine's own
             exception, which is kept as `__cause__`. Anything not raised by
             `guard_local` propagates unchanged. A bug in the engine should surface as
             the bug it is rather than being disguised as a client error.
@@ -179,14 +179,14 @@ def _load_engine(model_path: Optional[str] = None) -> Any:
         raise LocalEngineNotInstalledError(
             f"guard-local-detector is installed but its dependency {exc.name!r} is "
             f"not. Reinstall it with: "
-            f'pip install --force-reinstall "guard-client[local]"'
+            f'pip install --force-reinstall "elhio[local]"'
             f"\n\n(original error: {exc})"
         ) from exc
     except ImportError as exc:
         # package exists but failed to import
         raise LocalEngineNotInstalledError(
             "guard-local-detector is installed but could not be imported. "
-            f'Reinstall it with: pip install --force-reinstall "guard-client[local]"'
+            f'Reinstall it with: pip install --force-reinstall "elhio[local]"'
             f"\n\n(original error: {exc})"
         ) from exc
 
@@ -194,7 +194,7 @@ def _load_engine(model_path: Optional[str] = None) -> Any:
     if factory is None:
         raise LocalEngineNotInstalledError(
             "The installed guard-local-detector does not expose LocalDetectorEngine. "
-            "Upgrade it with: pip install --upgrade 'guard-client[local]'"
+            "Upgrade it with: pip install --upgrade 'elhio[local]'"
         )
     return factory(model_path) if model_path is not None else factory()
 
@@ -203,7 +203,7 @@ def _score_to_int(value: Any) -> int:
     """
     Normalize an engine score to the 0-100 integer scale of the API.
 
-    The engine reports a 0-1 probability while the cloud API reports 0-100. A value that
+    The engine reports a 0-1 probability while the Elhio API reports 0-100. A value that
     fits in the unit interval is rescaled. Anything already above 1 is assumed to be on
     the 0-100 scale and is simply clamped.
 
@@ -250,12 +250,12 @@ def _matches(value: Any) -> Optional[List[DetectionMatch]]:
 
 def _adapt(raw: Any) -> List[PredictionResultItem]:
     """
-    Turn raw engine output into the items the cloud API returns.
+    Turn raw engine output into the items the Elhio API returns.
 
     This function accepts either a single mapping or a sequence of them because the
     engine output shape is not yet frozen. The `detected` and `matches` fields are
     carried through when the engine reports them and left as `None` when it does not,
-    matching the behavior of the cloud path.
+    matching the behavior of the API path.
 
     Args:
         raw: The raw output returned by the engine.
@@ -361,9 +361,9 @@ class LocalRunner:
             LocalEngineNotInstalledError: The optional engine is unavailable.
             UnsupportedMediaTypeError: The media type is not one the API accepts or is
                 one the engine itself cannot score.
-            GuardMediaDecodeError: The bytes could not be decoded.
-            GuardLocalModelError: The detection model could not be loaded.
-            GuardLocalEngineError: Any other failure that occurs inside the engine.
+            ElhioMediaDecodeError: The bytes could not be decoded.
+            ElhioLocalModelError: The detection model could not be loaded.
+            ElhioLocalEngineError: Any other failure that occurs inside the engine.
         """
         data, resolved_type, _ = resolve_media(
             source, media_type=media_type, filename=filename
@@ -397,9 +397,9 @@ class LocalRunner:
             LocalEngineNotInstalledError: The optional engine is unavailable.
             UnsupportedMediaTypeError: The media type is not one the API accepts or is
                 one the engine itself cannot score.
-            GuardMediaDecodeError: The bytes could not be decoded.
-            GuardLocalModelError: The detection model could not be loaded.
-            GuardLocalEngineError: Any other failure that occurs inside the engine.
+            ElhioMediaDecodeError: The bytes could not be decoded.
+            ElhioLocalModelError: The detection model could not be loaded.
+            ElhioLocalEngineError: Any other failure that occurs inside the engine.
 
         Note:
             If an engine offers no async entry point, the work is offloaded to a thread.

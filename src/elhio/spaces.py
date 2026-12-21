@@ -2,7 +2,7 @@
 Low-level bindings for the `/api/v1/spaces` endpoints.
 
 Spaces are the containers predictions are created in. Listing them is how a caller
-discovers the `space_id` that `GuardClient.analyze` needs.
+discovers the `space_id` that `ElhioClient.analyze` needs.
 
 `Spaces` and `AsyncSpaces` mirror each other. All query construction lives on
 `_SpacesBase` so the two classes cannot drift.
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any, AsyncIterator, Dict, Iterator, Optional, Sequence, Union
 
-from .exceptions import GuardError
+from .exceptions import ElhioError
 from .filters import (
     MAX_LIMIT,
     IdLike,
@@ -110,7 +110,7 @@ class _SpacesBase:
             The query dict with every unset filter omitted.
 
         Raises:
-            GuardError: If a filter value is invalid.
+            ElhioError: If a filter value is invalid.
         """
         # validate before building so a bad filter never reaches the network
         reject_conflicting_owners(user_id, organization_id)
@@ -162,7 +162,7 @@ class _SpacesBase:
             its own defaults.
 
         Raises:
-            GuardError: If a value is out of range, the owner rule was broken, or
+            ElhioError: If a value is out of range, the owner rule was broken, or
             runners were given for a user space.
         """
         # fall back to the client's organization only when no owner was named at all,
@@ -207,7 +207,7 @@ class _SpacesBase:
         runner_ids = id_list(dedicated_runner_ids, field="dedicated_runner_ids")
         if runner_ids:
             if user_id is not None:
-                raise GuardError(
+                raise ElhioError(
                     "dedicated_runner_ids is only available for organization spaces. "
                     "Pass organization_id instead of user_id, or drop the runners."
                 )
@@ -278,14 +278,14 @@ class Spaces(_SpacesBase):
             The created `Space`.
 
         Raises:
-            GuardError: If a value is invalid or the owner rule was broken. Raised
+            ElhioError: If a value is invalid or the owner rule was broken. Raised
                 before any request is sent.
-            GuardConflictError: If a space with this name already exists in this
+            ElhioConflictError: If a space with this name already exists in this
                 context.
-            GuardPaymentRequiredError: If there is no active subscription or the space
+            ElhioPaymentRequiredError: If there is no active subscription or the space
                 limit is reached.
-            GuardAuthError: If the predictor is not enabled in your active plan.
-            GuardNotFoundError: If a target, runner, user, or organization id is
+            ElhioAuthError: If the predictor is not enabled in your active plan.
+            ElhioNotFoundError: If a target, runner, user, or organization id is
                 unknown.
 
         Examples:
@@ -359,7 +359,7 @@ class Spaces(_SpacesBase):
             number matching the filter across all pages.
 
         Raises:
-            GuardError: If a filter value is invalid or both owner filters were given.
+            ElhioError: If a filter value is invalid or both owner filters were given.
         """
         params = self._list_params(
             user_id=user_id,
@@ -389,7 +389,7 @@ class Spaces(_SpacesBase):
             the summary `Space` objects returned by `list`.
 
         Raises:
-            GuardNotFoundError: If the space is unknown or you cannot see it.
+            ElhioNotFoundError: If the space is unknown or you cannot see it.
         """
         data = self._transport.request("GET", f"{_BASE}/{space_id}")
         return SpaceDetail.model_validate(data)
@@ -505,9 +505,9 @@ class AsyncSpaces(_SpacesBase):
             The created space. Review `Spaces.create` for every argument and rule.
 
         Raises:
-            GuardError: If a value is invalid or the owner rule was broken.
-            GuardConflictError: If a space with this name already exists here.
-            GuardPaymentRequiredError: If there is no active subscription or the space
+            ElhioError: If a value is invalid or the owner rule was broken.
+            ElhioConflictError: If a space with this name already exists here.
+            ElhioPaymentRequiredError: If there is no active subscription or the space
                 limit is reached.
         """
         payload = self._create_payload(
@@ -583,7 +583,7 @@ class AsyncSpaces(_SpacesBase):
             `enabled_targets`. Review `Spaces.get` for more details.
 
         Raises:
-            GuardNotFoundError: If the space is unknown or you cannot see it.
+            ElhioNotFoundError: If the space is unknown or you cannot see it.
         """
         data = await self._transport.request("GET", f"{_BASE}/{space_id}")
         return SpaceDetail.model_validate(data)

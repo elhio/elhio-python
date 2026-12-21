@@ -16,7 +16,7 @@ The model multiplier is the `predictor_multiplier` of the space.
 | 3    | <= 3840     | 4x   |
 | None | > 3840      | raises an error |
 
-`GuardClient.estimate_tokens` reads the dimensions from the file and looks the
+`ElhioClient.estimate_tokens` reads the dimensions from the file and looks the
 multiplier up for you. The functions here are the pure calculations underneath.
 
 Examples:
@@ -49,7 +49,7 @@ from typing import Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .exceptions import GuardError
+from .exceptions import ElhioError
 
 __all__ = [
     "MAX_LONG_SIDE",
@@ -141,10 +141,10 @@ def frames_for(duration_seconds: float) -> int:
         The calculated number of billable frames.
 
     Raises:
-        GuardError: If `duration_seconds` is negative.
+        ElhioError: If `duration_seconds` is negative.
     """
     if duration_seconds < 0:
-        raise GuardError(
+        raise ElhioError(
             f"Invalid duration_seconds={duration_seconds}. Expected 0 or greater"
         )
     return max(1, math.ceil(duration_seconds))
@@ -165,12 +165,12 @@ def tier_for(width: int, height: int) -> Tuple[int, int]:
         A tuple of `(tier, cost)` based on the defined resolution tiers.
 
     Raises:
-        GuardError: If a dimension is not positive, or if the long side exceeds
+        ElhioError: If a dimension is not positive, or if the long side exceeds
             `MAX_LONG_SIDE`. Beyond the top tier there is no defined price, and guessing
             one would misstate the cost.
     """
     if width <= 0 or height <= 0:
-        raise GuardError(
+        raise ElhioError(
             f"Invalid dimensions {width}x{height}. Both sides must be positive"
         )
 
@@ -179,7 +179,7 @@ def tier_for(width: int, height: int) -> Tuple[int, int]:
         if long_side <= limit:
             return tier, cost
 
-    raise GuardError(
+    raise ElhioError(
         f"Cannot estimate {width}x{height}: its long side ({long_side}) exceeds the "
         f"largest tier ({MAX_LONG_SIDE}). Note this rejects DCI 4K (4096x2160) even "
         f"though UHD (3840x2160) is fine."
@@ -198,7 +198,7 @@ def estimate_tokens(
     Apply the cost formula to already-known values.
 
     This is the pure calculation without any file access or network requests. Use
-    `GuardClient.estimate_tokens` to have the media probed and the multiplier looked up
+    `ElhioClient.estimate_tokens` to have the media probed and the multiplier looked up
     for you automatically.
 
     Args:
@@ -213,13 +213,13 @@ def estimate_tokens(
         A `TokenEstimate` object containing the total cost and the breakdown.
 
     Raises:
-        GuardError: If any input is out of range, or if the resolution exceeds the
+        ElhioError: If any input is out of range, or if the resolution exceeds the
             maximum tier.
     """
     if frames < 1:
-        raise GuardError(f"Invalid frames={frames}. Expected 1 or greater")
+        raise ElhioError(f"Invalid frames={frames}. Expected 1 or greater")
     if multiplier < 1:
-        raise GuardError(f"Invalid multiplier={multiplier}. Expected 1 or greater")
+        raise ElhioError(f"Invalid multiplier={multiplier}. Expected 1 or greater")
 
     tier, cost = tier_for(width, height)
     return TokenEstimate(

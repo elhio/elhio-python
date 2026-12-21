@@ -13,7 +13,7 @@ from enum import Enum
 from typing import Any, Collection, Dict, List, Optional, Sequence, Type, TypeVar, Union
 from uuid import UUID
 
-from .exceptions import GuardError
+from .exceptions import ElhioError
 from .models import SortOrder, coerce_enum, ensure_bool
 
 __all__ = [
@@ -65,12 +65,12 @@ def validate_pagination(skip: int, limit: int) -> None:
         limit: The maximum number of items to return.
 
     Raises:
-        GuardError: If `skip` is negative or `limit` is outside 1-100.
+        ElhioError: If `skip` is negative or `limit` is outside 1-100.
     """
     if skip < 0:
-        raise GuardError(f"Invalid skip={skip}. Expected 0 or greater")
+        raise ElhioError(f"Invalid skip={skip}. Expected 0 or greater")
     if not 1 <= limit <= MAX_LIMIT:
-        raise GuardError(f"Invalid limit={limit}. Expected between 1 and {MAX_LIMIT}")
+        raise ElhioError(f"Invalid limit={limit}. Expected between 1 and {MAX_LIMIT}")
 
 
 def reject_conflicting_owners(
@@ -86,10 +86,10 @@ def reject_conflicting_owners(
         organization_id: The organization ID to filter by.
 
     Raises:
-        GuardError: If both `user_id` and `organization_id` are provided.
+        ElhioError: If both `user_id` and `organization_id` are provided.
     """
     if user_id is not None and organization_id is not None:
-        raise GuardError(
+        raise ElhioError(
             "Cannot filter by both user_id and organization_id at the same time. "
             "Pass whichever one you mean."
         )
@@ -110,15 +110,15 @@ def require_exactly_one_owner(
         organization_id: The organization ID of the owner.
 
     Raises:
-        GuardError: If neither or both were given.
+        ElhioError: If neither or both were given.
     """
     if user_id is not None and organization_id is not None:
-        raise GuardError(
+        raise ElhioError(
             "A space cannot belong to both a user and an organization. "
             "Pass exactly one of user_id or organization_id."
         )
     if user_id is None and organization_id is None:
-        raise GuardError(
+        raise ElhioError(
             "A space needs an owner. Pass exactly one of user_id or organization_id "
             "(an existing space from spaces.list() shows which ids are available)."
         )
@@ -144,15 +144,15 @@ def validate_length(
         The original string if it passes validation.
 
     Raises:
-        GuardError: If the value is outside the allowed length.
+        ElhioError: If the value is outside the allowed length.
     """
     if len(value) < min_len:
-        raise GuardError(
+        raise ElhioError(
             f"Invalid {field}={value!r}. Expected at least {min_len} characters, "
             f"got {len(value)}"
         )
     if max_len is not None and len(value) > max_len:
-        raise GuardError(
+        raise ElhioError(
             f"Invalid {field}. Expected at most {max_len} characters, got {len(value)}"
         )
     return value
@@ -174,7 +174,7 @@ def id_list(values: Optional[Sequence[IdLike]], *, field: str) -> Optional[List[
         A deduplicated list of IDs as strings, or `None` if the input was `None`.
 
     Raises:
-        GuardError: An entry is empty or not usable as an id.
+        ElhioError: An entry is empty or not usable as an id.
     """
     if values is None:
         return None
@@ -182,7 +182,7 @@ def id_list(values: Optional[Sequence[IdLike]], *, field: str) -> Optional[List[
     for value in values:
         text = str(value).strip()
         if not text:
-            raise GuardError(f"Invalid {field}: entries must be non-empty ids")
+            raise ElhioError(f"Invalid {field}: entries must be non-empty ids")
         seen.setdefault(text, None)
     return list(seen)
 
@@ -214,7 +214,7 @@ def add_bool(params: Dict[str, Any], name: str, value: Optional[bool]) -> None:
             unfiltered.
 
     Raises:
-        GuardError: If `value` is neither a boolean nor `None`.
+        ElhioError: If `value` is neither a boolean nor `None`.
 
     Note:
         The `httpx` library serializes real booleans to `"true"` or `"false"`. Stand-ins
@@ -248,7 +248,7 @@ def add_statuses(
             means the parsing enum and the filterable set are not always the same.
 
     Raises:
-        GuardError: If an entry is not a member of `enum_cls` or is excluded by
+        ElhioError: If an entry is not a member of `enum_cls` or is excluded by
             `allowed`. The error message lists the values that would be accepted.
     """
     if not statuses:
@@ -258,7 +258,7 @@ def add_statuses(
         member = coerce_enum(status, enum_cls, field="statuses")
         if allowed is not None and member not in allowed:
             valid = ", ".join(repr(m.value) for m in enum_cls if m in allowed)
-            raise GuardError(
+            raise ElhioError(
                 f"Invalid statuses={member.value!r}. Expected one of: {valid}"
             )
         values.append(str(member.value))
@@ -284,7 +284,7 @@ def add_sort(
         order_cls: The ordering enum valid for this resource.
 
     Raises:
-        GuardError: If either value is not a member of its enum. The error message lists
+        ElhioError: If either value is not a member of its enum. The error message lists
             the valid options.
     """
     if sort_by is not None:
@@ -366,7 +366,7 @@ def reject_too_old(
         max_age: The maximum allowed age. Defaults to `MAX_HISTORY`.
 
     Raises:
-        GuardError: If `value` predates the retention window.
+        ElhioError: If `value` predates the retention window.
     """
     if value is None:
         return
@@ -376,7 +376,7 @@ def reject_too_old(
 
     oldest = datetime.now(timezone.utc) - max_age - _CLOCK_GRACE
     if moment < oldest:
-        raise GuardError(
+        raise ElhioError(
             f"Invalid {field}={value!r}. The API keeps only {max_age.days} days of "
             f"history; the oldest queryable date is about "
             f"{oldest.date().isoformat()}"

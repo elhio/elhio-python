@@ -11,14 +11,14 @@ import httpx
 import pytest
 import respx
 
-from guard_client import (
+from elhio import (
     DetectionResult,
+    ElhioClient,
+    ElhioConflictError,
+    ElhioError,
+    ElhioNotFoundError,
+    ElhioServerError,
     Engine,
-    GuardClient,
-    GuardConflictError,
-    GuardError,
-    GuardNotFoundError,
-    GuardServerError,
     PredictionDetail,
     PredictionResultItem,
 )
@@ -42,10 +42,10 @@ def body_of(route):
     return json.loads(route.calls.last.request.read())
 
 
-def cloud_result(**overrides):
-    """Build a mock DetectionResult mimicking what analyze() returns from the cloud."""
+def api_result(**overrides):
+    """Build a mock DetectionResult mimicking what analyze() returns from the API."""
     payload = {
-        "engine": Engine.CLOUD,
+        "engine": Engine.API,
         "prediction_id": PREDICTION_ID,
         "results": [
             PredictionResultItem(target_id=TARGET_ID, score=87, label="Deepfake"),
@@ -206,7 +206,7 @@ def test_create_rejects_non_bool_is_positive(client, bad):
     """Ensure is_positive strictly requires a boolean value."""
     route = respx.post(REACTIONS_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="Expected a boolean"):
+    with pytest.raises(ElhioError, match="Expected a boolean"):
         client.reactions.create(
             prediction_id=PREDICTION_ID, target_id=TARGET_ID, is_positive=bad
         )
@@ -220,7 +220,7 @@ def test_create_rejects_non_int_key_value(client, bad):
     """Ensure key_value strictly requires an integer and rejects booleans."""
     route = respx.post(REACTIONS_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="Invalid key_value"):
+    with pytest.raises(ElhioError, match="Invalid key_value"):
         client.reactions.create(
             prediction_id=PREDICTION_ID,
             target_id=TARGET_ID,
@@ -238,7 +238,7 @@ def test_create_rejects_overlong_description(client):
     """
     route = respx.post(REACTIONS_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="at most 255 characters"):
+    with pytest.raises(ElhioError, match="at most 255 characters"):
         client.reactions.create(
             prediction_id=PREDICTION_ID,
             target_id=TARGET_ID,
@@ -272,7 +272,7 @@ def test_create_for_extracts_ids(client):
     route = respx.post(REACTIONS_URL).mock(
         return_value=httpx.Response(200, json=reaction_response())
     )
-    result = cloud_result()
+    result = api_result()
 
     client.reactions.create_for(
         result, result.results[0], is_positive=False, key_value=1
@@ -310,10 +310,10 @@ def test_create_for_rejects_foreign_item(client):
     object.
     """
     route = respx.post(REACTIONS_URL).mock(return_value=httpx.Response(200))
-    result = cloud_result()
+    result = api_result()
     stranger = PredictionResultItem(target_id=uuid4(), score=1, label="Other")
 
-    with pytest.raises(GuardError, match="is not part of this prediction's results"):
+    with pytest.raises(ElhioError, match="is not part of this prediction's results"):
         client.reactions.create_for(result, stranger, is_positive=True)
 
     assert not route.called
@@ -332,7 +332,7 @@ def test_create_for_rejects_local_result(client):
         results=[PredictionResultItem(target_id=TARGET_ID, score=10, label="safe")],
     )
 
-    with pytest.raises(GuardError, match="local engine"):
+    with pytest.raises(ElhioError, match="local engine"):
         client.reactions.create_for(local, local.results[0], is_positive=True)
 
     assert not route.called
@@ -341,8 +341,8 @@ def test_create_for_rejects_local_result(client):
 @pytest.mark.parametrize(
     ("status", "expected", "detail"),
     [
-        (409, GuardConflictError, "Cannot react to a prediction result multiple times"),
-        (404, GuardNotFoundError, "Prediction not found"),
+        (409, ElhioConflictError, "Cannot react to a prediction result multiple times"),
+        (404, ElhioNotFoundError, "Prediction not found"),
     ],
 )
 @respx.mock
@@ -367,14 +367,14 @@ def test_create_is_never_retried(monkeypatch):
     Ensure reaction creation is never retried to prevent triggering a false conflict
     error.
     """
-    monkeypatch.setattr("guard_client.transport.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.transport.time.sleep", lambda _: None)
     route = respx.post(REACTIONS_URL).mock(
         return_value=httpx.Response(503, json={"detail": "unavailable"})
     )
 
-    retrying = GuardClient(api_key=API_KEY, base_url=BASE_URL, max_retries=3)
+    retrying = ElhioClient(api_key=API_KEY, base_url=BASE_URL, max_retries=3)
     try:
-        with pytest.raises(GuardServerError):
+        with pytest.raises(ElhioServerError):
             retrying.reactions.create(
                 prediction_id=PREDICTION_ID, target_id=TARGET_ID, is_positive=True
             )
@@ -405,7 +405,7 @@ async def test_async_create_for(async_client):
     route = respx.post(REACTIONS_URL).mock(
         return_value=httpx.Response(200, json=reaction_response())
     )
-    result = cloud_result()
+    result = api_result()
 
     await async_client.reactions.create_for(
         result, result.results[0], is_positive=True, description="good"
@@ -428,7 +428,7 @@ async def test_async_create_for_rejects_local_result(async_client):
         results=[PredictionResultItem(target_id=TARGET_ID, score=10, label="safe")],
     )
 
-    with pytest.raises(GuardError, match="local engine"):
+    with pytest.raises(ElhioError, match="local engine"):
         await async_client.reactions.create_for(
             local, local.results[0], is_positive=True
         )

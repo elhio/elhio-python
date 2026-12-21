@@ -1,5 +1,5 @@
 """
-The contract that the guard-python package depends on.
+The contract that the elhio-python package depends on.
 """
 
 import asyncio

@@ -6,7 +6,7 @@ A space needs a predictor and optionally a set of targets. This script walks thr
 entire flow. It lists the predictors, lists the targets for the chosen predictor,
 creates the space, and prints the new space ID.
 
-Only GUARD_API_KEY is required. Everything else resolves through the standard client
+Only ELHIO_API_KEY is required. Everything else resolves through the standard client
 precedence using arguments, the environment, or a `.env` file.
 
 Example:
@@ -27,7 +27,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from guard_client import GuardClient, GuardError
+from elhio import ElhioClient, ElhioError
 
 
 def parse_args() -> argparse.Namespace:
@@ -60,7 +60,7 @@ def main() -> int:
     args = parse_args()
 
     try:
-        with GuardClient() as client:
+        with ElhioClient() as client:
             print(f"Connected to {client.base_url}\n")
 
             predictors = client.predictors.list()
@@ -107,8 +107,8 @@ def main() -> int:
             print(f"  name    {space.name}")
             print(f"  public  {space.is_public}")
             print(f"  targets   {', '.join(space.enabled_target_names) or '-'}")
-            print(f"\nPut this in .env as GUARD_SPACE_ID={space.id}")
-    except GuardError as exc:
+            print(f"\nPut this in .env as ELHIO_SPACE_ID={space.id}")
+    except ElhioError as exc:
         print(f"\nFAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
 

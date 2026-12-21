@@ -11,10 +11,10 @@ import httpx
 import pytest
 import respx
 
-from guard_client import (
+from elhio import (
     DetectionResult,
+    ElhioError,
     Engine,
-    GuardError,
     MediaType,
     PredictionResultItem,
     Share,
@@ -23,7 +23,7 @@ from guard_client import (
     save,
     show,
 )
-from guard_client import display as display_module
+from elhio import display as display_module
 
 from .conftest import TARGET_ID, png_bytes, share_response
 
@@ -137,7 +137,7 @@ def test_fetch_sends_no_authorization_header():
 
 def test_result_without_media_raises():
     """Verify load_media raises an error when passed a result missing media."""
-    with pytest.raises(GuardError, match="no media_url"):
+    with pytest.raises(ElhioError, match="no media_url"):
         load_media(result_item(media_url=None))
 
 
@@ -146,7 +146,7 @@ def test_failed_download_raises():
     """Verify load_media raises an error if the media download fails."""
     respx.get(MEDIA_URL).mock(return_value=httpx.Response(404))
 
-    with pytest.raises(GuardError, match="Could not download"):
+    with pytest.raises(ElhioError, match="Could not download"):
         load_media(MEDIA_URL)
 
 
@@ -210,7 +210,7 @@ def test_heic_and_quicktime_use_the_viewer_even_in_a_notebook(
 
 def test_browser_renderable_set_excludes_heic_and_quicktime():
     """Ensure the BROWSER_RENDERABLE set accurately reflects browser capabilities."""
-    from guard_client import BROWSER_RENDERABLE
+    from elhio import BROWSER_RENDERABLE
 
     assert MediaType.HEIC not in BROWSER_RENDERABLE
     assert MediaType.QUICKTIME not in BROWSER_RENDERABLE
@@ -232,7 +232,7 @@ def test_show_detection_result_renders_each_item(displayed, viewer):
     """Ensure show() processes every item containing media within a DetectionResult."""
     respx.get(MEDIA_URL).mock(return_value=httpx.Response(200, content=png_bytes()))
     result = DetectionResult(
-        engine=Engine.CLOUD,
+        engine=Engine.API,
         results=[
             PredictionResultItem(
                 target_id=TARGET_ID, score=1, label="A", media_url=MEDIA_URL
@@ -379,7 +379,7 @@ def test_save_refuses_to_overwrite_when_asked(tmp_path, png):
     target = tmp_path / "out.png"
     target.write_bytes(b"existing")
 
-    with pytest.raises(GuardError, match="already exists"):
+    with pytest.raises(ElhioError, match="already exists"):
         save(png, target, overwrite=False)
 
     assert target.read_bytes() == b"existing"

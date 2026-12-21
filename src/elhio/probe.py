@@ -5,7 +5,7 @@ This is deliberately dependency-free. The client ships with no image or video li
 and adding one just for a cost estimate would be a heavy price. Each parser reads only
 the bytes it needs, so probing a large video does not load it into memory.
 
-Anything that cannot be parsed raises a `GuardError` naming the file rather than
+Anything that cannot be parsed raises a `ElhioError` naming the file rather than
 guessing. A wrong dimension here becomes a wrong cost estimate.
 """
 
@@ -16,7 +16,7 @@ from typing import Iterator, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict
 
-from .exceptions import GuardError
+from .exceptions import ElhioError
 from .media import MediaSource, resolve_media
 from .models import MediaType
 from .tokens import frames_for
@@ -64,7 +64,7 @@ class MediaInfo(BaseModel):
         return max(self.width, self.height)
 
 
-def _fail(hint: str, reason: str) -> GuardError:
+def _fail(hint: str, reason: str) -> ElhioError:
     """
     Build the error raised when a header cannot be read.
 
@@ -73,11 +73,11 @@ def _fail(hint: str, reason: str) -> GuardError:
         reason: What specifically went wrong.
 
     Returns:
-        A `GuardError` naming the media and providing the explicit arguments to pass
+        A `ElhioError` naming the media and providing the explicit arguments to pass
         instead. Guessing a dimension here would become a wrong cost estimate, so the
         message points at the escape hatch rather than apologizing.
     """
-    return GuardError(
+    return ElhioError(
         f"Could not read the dimensions of {hint}: {reason}. Pass width=, height= and "
         f"frames= (or duration_seconds=) explicitly instead."
     )
@@ -558,7 +558,7 @@ def probe_media(
         A `MediaInfo` object with `frames` already derived from the duration.
 
     Raises:
-        GuardError: If the format is unsupported or the header could not be read. The
+        ElhioError: If the format is unsupported or the header could not be read. The
             message lists the explicit arguments to pass instead.
         UnsupportedMediaTypeError: If the media type is not one the API accepts.
     """

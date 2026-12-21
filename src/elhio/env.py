@@ -1,7 +1,7 @@
 """
 Resolves settings across explicit arguments, the environment, and a `.env` file.
 
-Every `GuardClient` setting can come from any of three places. Precedence resolves in
+Every `ElhioClient` setting can come from any of three places. Precedence resolves in
 this order, highest first: 1. Explicit argument. 2. Real environment variable. 3. `.env`
 file. 4. Built-in default.
 
@@ -10,30 +10,30 @@ file must never shadow a secret injected by a CI pipeline or a container runtime
 
 | Variable                 | Argument           | Default                             |
 | ------------------------ | ------------------ | ------------------------------------|
-| `GUARD_API_KEY`          | `api_key`          | required for every cloud request    |
-| `GUARD_SPACE_ID`         | `space_id`         | required for cloud                  |
-| `GUARD_ORGANIZATION_ID`  | `organization_id`  | default owner for spaces or runners |
-| `GUARD_BASE_URL`         | `base_url`         | `https://api.elhio.com`             |
-| `GUARD_ENGINE`           | `engine`           | `cloud`                             |
-| `GUARD_LOCALE`           | `locale`           | `en`                                |
-| `GUARD_TIMEOUT`          | `timeout`          | `30.0`                              |
-| `GUARD_MAX_RETRIES`      | `max_retries`      | `3`                                 |
-| `GUARD_LOCAL_MODEL_PATH` | `local_model_path` | unset                               |
-| `GUARD_ENV_FILE`         | `env_file`         | `.env`                              |
+| `ELHIO_API_KEY`          | `api_key`          | required for every API request      |
+| `ELHIO_SPACE_ID`         | `space_id`         | required for the API                |
+| `ELHIO_ORGANIZATION_ID`  | `organization_id`  | default owner for spaces or runners |
+| `ELHIO_BASE_URL`         | `base_url`         | `https://api.elhio.com`             |
+| `ELHIO_ENGINE`           | `engine`           | `api`                               |
+| `ELHIO_LOCALE`           | `locale`           | `en`                                |
+| `ELHIO_TIMEOUT`          | `timeout`          | `30.0`                              |
+| `ELHIO_MAX_RETRIES`      | `max_retries`      | `3`                                 |
+| `ELHIO_LOCAL_MODEL_PATH` | `local_model_path` | unset                               |
+| `ELHIO_ENV_FILE`         | `env_file`         | `.env`                              |
 
 Copy `.env.example` to `.env` and fill it in. The `.env` file is git-ignored so secrets
 stay on your machine.
 
 Examples:
     ```python
-    from guard_client import GuardClient
+    from elhio import ElhioClient
 
-    with GuardClient() as client:
+    with ElhioClient() as client:
         # The .env file supplies the key and space.
         result = client.analyze("photo.jpg")
 
-    GuardClient(env_file=None)  # skip the .env file entirely
-    GuardClient(env_file=".env.staging")  # read a different file instead
+    ElhioClient(env_file=None)  # skip the .env file entirely
+    ElhioClient(env_file=".env.staging")  # read a different file instead
     ```
 
 Note:
@@ -50,7 +50,7 @@ from typing import Callable, Dict, Optional, Tuple, TypeVar, Union
 
 from dotenv import dotenv_values, find_dotenv
 
-from .exceptions import GuardError
+from .exceptions import ElhioError
 
 __all__ = ["DEFAULT_ENV_FILE", "ENV_FILE_VAR", "EnvSource", "read_env_file"]
 
@@ -59,7 +59,7 @@ DEFAULT_ENV_FILE = ".env"
 
 #: Selects which env file to read. This is resolved from the real environment only. It
 #: names the file so it cannot come from inside the file itself.
-ENV_FILE_VAR = "GUARD_ENV_FILE"
+ENV_FILE_VAR = "ELHIO_ENV_FILE"
 
 #: A generic type variable used for casting environment values.
 T = TypeVar("T")
@@ -79,11 +79,11 @@ def read_env_file(env_file: EnvFile = DEFAULT_ENV_FILE) -> Dict[str, str]:
 
     Returns:
         The key/value pairs found in the file. Entries with no value are dropped. This
-        ensures a bare `GUARD_API_KEY=` falls through to the next layer instead of
+        ensures a bare `ELHIO_API_KEY=` falls through to the next layer instead of
         yielding an empty string.
 
     Raises:
-        GuardError: If an explicitly named file does not exist. A discovered default
+        ElhioError: If an explicitly named file does not exist. A discovered default
             `.env` that is simply absent is not an error.
     """
     if env_file is None:
@@ -93,7 +93,7 @@ def read_env_file(env_file: EnvFile = DEFAULT_ENV_FILE) -> Dict[str, str]:
         # named explicitly: a missing file is a typo, not a valid state
         path = Path(os.fspath(env_file))
         if not path.is_file():
-            raise GuardError(f"env file not found: {path}")
+            raise ElhioError(f"env file not found: {path}")
         resolved = str(path)
     else:
         # walk up from the cwd so the file is still found from a subdirectory
@@ -122,9 +122,9 @@ class EnvSource:
                 The default is discovered by walking up from the current directory.
 
         Raises:
-            GuardError: An explicitly named file does not exist.
+            ElhioError: An explicitly named file does not exist.
         """
-        # GUARD_ENV_FILE can redirect to another file, but only from the real
+        # ELHIO_ENV_FILE can redirect to another file, but only from the real
         # environment. A file cannot nominate itself.
         if env_file is not None and str(env_file) == DEFAULT_ENV_FILE:
             env_file = os.environ.get(ENV_FILE_VAR) or DEFAULT_ENV_FILE
@@ -154,7 +154,7 @@ class EnvSource:
             `(None, "")` when neither layer has it.
 
         Note:
-            An empty string counts as unset. A bare `GUARD_API_KEY=` falls through
+            An empty string counts as unset. A bare `ELHIO_API_KEY=` falls through
             rather than producing an empty bearer token.
         """
         from_env = os.environ.get(name)
@@ -177,7 +177,7 @@ class EnvSource:
         Resolve one setting.
 
         Args:
-            name: The `GUARD_*` variable to look for.
+            name: The `ELHIO_*` variable to look for.
             explicit: The value passed to the constructor. `None` means it was not
                 given, which is why every env-backed parameter defaults to `None`.
             default: Used when neither the environment nor the file supplies a value.
@@ -189,7 +189,7 @@ class EnvSource:
             requested), or the default value if nothing was found.
 
         Raises:
-            GuardError: If `cast` rejects the value, naming the variable and its source.
+            ElhioError: If `cast` rejects the value, naming the variable and its source.
         """
         if explicit is not None:
             return explicit
@@ -204,7 +204,7 @@ class EnvSource:
             return cast(raw)
         except (TypeError, ValueError) as exc:
             expected = getattr(cast, "__name__", "value")
-            raise GuardError(
+            raise ElhioError(
                 f"{name}={raw!r} (from {source}) is not a valid {expected}: {exc}"
             ) from exc
 
@@ -216,7 +216,7 @@ class EnvSource:
         a union-typed argument such as `space_id` and widens it to `object`.
 
         Args:
-            name: The `GUARD_*` variable to look for.
+            name: The `ELHIO_*` variable to look for.
             explicit: The value passed to the constructor, or `None` if omitted.
 
         Returns:
@@ -233,7 +233,7 @@ class EnvSource:
         Resolve a string setting that has a default.
 
         Args:
-            name: The `GUARD_*` variable to look for.
+            name: The `ELHIO_*` variable to look for.
             explicit: The value passed to the constructor, or `None` if omitted.
             default: Used when no layer supplies a value.
 
@@ -248,7 +248,7 @@ class EnvSource:
         Resolve a float setting that has a default.
 
         Args:
-            name: The `GUARD_*` variable to look for.
+            name: The `ELHIO_*` variable to look for.
             explicit: The value passed to the constructor, or `None` if omitted.
             default: Used when no layer supplies a value.
 
@@ -256,7 +256,7 @@ class EnvSource:
             The resolved number, which is never `None`.
 
         Raises:
-            GuardError: If the value could not be parsed as a number.
+            ElhioError: If the value could not be parsed as a number.
         """
         value = self.get(name, explicit, default=default, cast=float)
         return default if value is None else value
@@ -266,7 +266,7 @@ class EnvSource:
         Resolve an integer setting that has a default.
 
         Args:
-            name: The `GUARD_*` variable to look for.
+            name: The `ELHIO_*` variable to look for.
             explicit: The value passed to the constructor, or `None` if omitted.
             default: Used when no layer supplies a value.
 
@@ -274,7 +274,7 @@ class EnvSource:
             The resolved integer, which is never `None`.
 
         Raises:
-            GuardError: If the value could not be parsed as an integer.
+            ElhioError: If the value could not be parsed as an integer.
         """
         value = self.get(name, explicit, default=default, cast=int)
         return default if value is None else value

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from .exceptions import GuardError
+from .exceptions import ElhioError
 from .filters import IdLike, validate_length
 from .models import (
     PredictionResultItem,
@@ -71,7 +71,7 @@ class _ReactionsBase:
             The request body with every unset optional omitted.
 
         Raises:
-            GuardError: If `is_positive` is not a boolean, `key_value` is not an
+            ElhioError: If `is_positive` is not a boolean, `key_value` is not an
                 integer, or `description` exceeds 255 characters.
         """
         payload: Dict[str, Any] = {
@@ -85,7 +85,7 @@ class _ReactionsBase:
             # it out explicitly since True would silently become expected-result option
             # 1
             if isinstance(key_value, bool) or not isinstance(key_value, int):
-                raise GuardError(
+                raise ElhioError(
                     f"Invalid key_value={key_value!r}. Expected an integer key from "
                     f"the target's `reactions` map, e.g. "
                     f"target.reactions -> {{1: 'Real photo'}}"
@@ -114,14 +114,14 @@ class _ReactionsBase:
             The prediction id behind the result.
 
         Raises:
-            GuardError: If the source came from the local engine, meaning no prediction
+            ElhioError: If the source came from the local engine, meaning no prediction
                 exists on the server, or if the item belongs to a different prediction.
         """
         prediction_id = prediction_id_of(source)
         if prediction_id is None:
-            raise GuardError(
+            raise ElhioError(
                 "This result came from the local engine, so no prediction exists on "
-                "the server to react to. Reactions apply to cloud results only."
+                "the server to react to. Reactions apply to API results only."
             )
 
         known = result_items_of(source)
@@ -129,7 +129,7 @@ class _ReactionsBase:
             available = (
                 ", ".join(str(existing.target_id) for existing in known) or "none"
             )
-            raise GuardError(
+            raise ElhioError(
                 f"target_id {item.target_id} is not part of this prediction's results "
                 f"(available: {available})."
             )
@@ -178,11 +178,11 @@ class Reactions(_ReactionsBase):
             The created `Reaction`.
 
         Raises:
-            GuardError: If a value is invalid. This is raised before any request is
+            ElhioError: If a value is invalid. This is raised before any request is
                 sent.
-            GuardNotFoundError: If the prediction is unknown or it is not yours. The API
+            ElhioNotFoundError: If the prediction is unknown or it is not yours. The API
                 does not distinguish between the two.
-            GuardConflictError: If you have already reacted to this prediction and
+            ElhioConflictError: If you have already reacted to this prediction and
                 target.
 
         Examples:
@@ -221,7 +221,7 @@ class Reactions(_ReactionsBase):
         React using the objects you already hold.
 
         Args:
-            source: Either a `DetectionResult` from `GuardClient.analyze` or an
+            source: Either a `DetectionResult` from `ElhioClient.analyze` or an
                 `PredictionDetail` from `predictions.get()`.
             item: The `PredictionResultItem` being commented on.
             is_positive: `True` if the detection was correct.
@@ -233,7 +233,7 @@ class Reactions(_ReactionsBase):
             The created `Reaction`.
 
         Raises:
-            GuardError: If the source is a local result or the item is not one of its
+            ElhioError: If the source is a local result or the item is not one of its
                 results. Both checks happen before any request is sent.
         """
         prediction_id = self._resolve_source(source, item)
@@ -288,9 +288,9 @@ class AsyncReactions(_ReactionsBase):
             The created `Reaction`. Review `Reactions.create` for more details.
 
         Raises:
-            GuardError: If a value is invalid. This is raised before any request.
-            GuardNotFoundError: If the prediction is unknown or not yours.
-            GuardConflictError: If you already reacted to this prediction and target.
+            ElhioError: If a value is invalid. This is raised before any request.
+            ElhioNotFoundError: If the prediction is unknown or not yours.
+            ElhioConflictError: If you already reacted to this prediction and target.
         """
         payload = self._create_payload(
             prediction_id=prediction_id,
@@ -316,7 +316,7 @@ class AsyncReactions(_ReactionsBase):
         React using the objects you already hold.
 
         Args:
-            source: Either a `DetectionResult` from `GuardClient.analyze` or an
+            source: Either a `DetectionResult` from `ElhioClient.analyze` or an
                 `PredictionDetail` from `predictions.get()`.
             item: The `PredictionResultItem` being commented on.
             is_positive: `True` if the detection was correct.
@@ -328,7 +328,7 @@ class AsyncReactions(_ReactionsBase):
             The created `Reaction`. Review `Reactions.create_for` for more details.
 
         Raises:
-            GuardError: If the source is a local result or the item is not one of its
+            ElhioError: If the source is a local result or the item is not one of its
                 results.
         """
         prediction_id = self._resolve_source(source, item)

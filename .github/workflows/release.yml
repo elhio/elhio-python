@@ -37,7 +37,7 @@ jobs:
             echo "Bump pyproject.toml, or retag the release."
             exit 1
           fi
-          echo "Releasing guard-client $version"
+          echo "Releasing elhio $version"
       - name: Build the package
         run: uv build
       - name: Upload distributions

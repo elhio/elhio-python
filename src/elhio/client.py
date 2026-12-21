@@ -1,7 +1,7 @@
 """
-The user-facing Guard clients.
+The user-facing Elhio clients.
 
-`GuardClient` and `AsyncGuardClient` expose the same surface in blocking and
+`ElhioClient` and `AsyncElhioClient` expose the same surface in blocking and
 `async`/`await` form. Both share `_ClientBase` for client construction to guarantee
 identical behavior.
 """
@@ -13,7 +13,7 @@ from typing import Any, Dict, Optional, Union
 import httpx
 
 from .env import DEFAULT_ENV_FILE, EnvFile, EnvSource
-from .exceptions import GuardError
+from .exceptions import ElhioError
 from .filters import IdLike
 from .local import LocalRunner
 from .media import MediaSource, resolve_media
@@ -34,7 +34,7 @@ from .targets import AsyncTargets, Targets
 from .tokens import TokenEstimate, estimate_tokens, frames_for
 from .transport import DEFAULT_BASE_URL, AsyncTransport, SyncTransport, TransportConfig
 
-__all__ = ["AsyncGuardClient", "GuardClient"]
+__all__ = ["AsyncElhioClient", "ElhioClient"]
 
 #: A type alias representing a valid engine configuration.
 EngineLike = Union[Engine, str]
@@ -44,7 +44,7 @@ EngineLike = Union[Engine, str]
 # explicit argument be told apart from an omitted one.
 
 #: The default engine to use for analysis when none is specified.
-DEFAULT_ENGINE = Engine.CLOUD
+DEFAULT_ENGINE = Engine.API
 
 #: The default locale for API responses.
 DEFAULT_LOCALE = "en"
@@ -67,7 +67,7 @@ def _coerce_engine(engine: EngineLike) -> Engine:
         The matching member.
 
     Raises:
-        GuardError: The value is neither `"cloud"` nor `"local"`.
+        ElhioError: The value is neither `"api"` nor `"local"`.
     """
     return coerce_enum(engine, Engine, field="engine")
 
@@ -99,22 +99,22 @@ class _ClientBase:
         Resolve every setting from arguments, the environment, and `.env`.
 
         Args:
-            api_key: `GUARD_API_KEY`. Required for every cloud request. A client built
+            api_key: `ELHIO_API_KEY`. Required for every API request. A client built
                 without one can only run `engine="local"` detection. Any API call it
                 makes raises an error rather than going out unauthenticated.
-            space_id: `GUARD_SPACE_ID`. Required for cloud calls.
-            organization_id: `GUARD_ORGANIZATION_ID`. Default owner for new spaces, and
+            space_id: `ELHIO_SPACE_ID`. Required for API calls.
+            organization_id: `ELHIO_ORGANIZATION_ID`. Default owner for new spaces, and
                 the organization runners are scoped to.
-            base_url: `GUARD_BASE_URL`. Defaults to `https://api.elhio.com`.
-            engine: `GUARD_ENGINE`. `"cloud"` (default) or `"local"`.
-            locale: `GUARD_LOCALE`. Defaults to `"en"`.
-            timeout: `GUARD_TIMEOUT`. Per-request HTTP timeout. Defaults to 30.0.
-            max_retries: `GUARD_MAX_RETRIES`. Defaults to 3.
-            local_model_path: `GUARD_LOCAL_MODEL_PATH`. Only used by the local engine.
+            base_url: `ELHIO_BASE_URL`. Defaults to `https://api.elhio.com`.
+            engine: `ELHIO_ENGINE`. `"api"` (default) or `"local"`.
+            locale: `ELHIO_LOCALE`. Defaults to `"en"`.
+            timeout: `ELHIO_TIMEOUT`. Per-request HTTP timeout. Defaults to 30.0.
+            max_retries: `ELHIO_MAX_RETRIES`. Defaults to 3.
+            local_model_path: `ELHIO_LOCAL_MODEL_PATH`. Only used by the local engine.
             env_file: Which env file to read. `None` disables `.env` entirely.
 
         Raises:
-            GuardError: Cloud mode without an API key, or an unknown engine.
+            ElhioError: API mode without an API key, or an unknown engine.
 
         Note:
             Every argument defaults to `None` meaning it is not provided. This is what
@@ -124,37 +124,37 @@ class _ClientBase:
         env = EnvSource(env_file)
 
         resolved_engine = (
-            engine if engine is not None else env.get_optional("GUARD_ENGINE")
+            engine if engine is not None else env.get_optional("ELHIO_ENGINE")
         )
         self._engine = _coerce_engine(
             DEFAULT_ENGINE if resolved_engine is None else resolved_engine
         )
         self._space_id: Optional[IdLike] = (
-            space_id if space_id is not None else env.get_optional("GUARD_SPACE_ID")
+            space_id if space_id is not None else env.get_optional("ELHIO_SPACE_ID")
         )
         self._organization_id: Optional[IdLike] = (
             organization_id
             if organization_id is not None
-            else env.get_optional("GUARD_ORGANIZATION_ID")
+            else env.get_optional("ELHIO_ORGANIZATION_ID")
         )
         self._config = TransportConfig(
-            api_key=env.get_optional("GUARD_API_KEY", api_key),
-            base_url=env.get_str("GUARD_BASE_URL", base_url, DEFAULT_BASE_URL),
-            locale=env.get_str("GUARD_LOCALE", locale, DEFAULT_LOCALE),
-            timeout=env.get_float("GUARD_TIMEOUT", timeout, DEFAULT_TIMEOUT),
+            api_key=env.get_optional("ELHIO_API_KEY", api_key),
+            base_url=env.get_str("ELHIO_BASE_URL", base_url, DEFAULT_BASE_URL),
+            locale=env.get_str("ELHIO_LOCALE", locale, DEFAULT_LOCALE),
+            timeout=env.get_float("ELHIO_TIMEOUT", timeout, DEFAULT_TIMEOUT),
             max_retries=env.get_int(
-                "GUARD_MAX_RETRIES", max_retries, DEFAULT_MAX_RETRIES
+                "ELHIO_MAX_RETRIES", max_retries, DEFAULT_MAX_RETRIES
             ),
         )
-        if self._engine is Engine.CLOUD and not self._config.api_key:
-            raise GuardError(
-                "An API key is required for cloud detection. Pass api_key=..., set the "
-                "GUARD_API_KEY environment variable, or put it in a .env file (see "
+        if self._engine is Engine.API and not self._config.api_key:
+            raise ElhioError(
+                "An API key is required for API detection. Pass api_key=..., set the "
+                "ELHIO_API_KEY environment variable, or put it in a .env file (see "
                 ".env.example). To run fully on-device, use "
-                'GuardClient(engine="local").'
+                'ElhioClient(engine="local").'
             )
         self._local = LocalRunner(
-            model_path=env.get_optional("GUARD_LOCAL_MODEL_PATH", local_model_path)
+            model_path=env.get_optional("ELHIO_LOCAL_MODEL_PATH", local_model_path)
         )
 
     @property
@@ -188,7 +188,7 @@ class _ClientBase:
             The engine to use.
 
         Raises:
-            GuardError: The override is not a known engine.
+            ElhioError: The override is not a known engine.
         """
         return self._engine if engine is None else _coerce_engine(engine)
 
@@ -208,7 +208,7 @@ class _ClientBase:
         """
         try:
             info = probe_media(data, media_type=media_type, filename=filename)
-        except GuardError:
+        except ElhioError:
             return {}
         dimensions: Dict[str, Any] = {"width": info.width, "height": info.height}
         if info.media_type.value.startswith("video/"):
@@ -240,7 +240,7 @@ class _ClientBase:
 
         if needs_probe:
             if source is None:
-                raise GuardError(
+                raise ElhioError(
                     "Nothing to estimate from. Pass a file as the first argument, or "
                     "supply frames=, width= and height= directly."
                 )
@@ -258,7 +258,7 @@ class _ClientBase:
             frames = frames_for(duration_seconds)
 
         if width is None or height is None:
-            raise GuardError(
+            raise ElhioError(
                 "Dimensions are required. Pass width= and height=, or a file to probe."
             )
         return {
@@ -269,33 +269,33 @@ class _ClientBase:
         }
 
 
-class GuardClient(_ClientBase):
+class ElhioClient(_ClientBase):
     """
-    Synchronous Guard client.
+    Synchronous Elhio client.
 
-    Every argument below falls back to the matching `GUARD_*` environment variable,
-    then to a `.env` file, then to the default shown. See `guard_client.env`.
+    Every argument below falls back to the matching `ELHIO_*` environment variable,
+    then to a `.env` file, then to the default shown. See `elhio.env`.
 
     Args:
-        api_key: `GUARD_API_KEY`. Required for every cloud request. A client built
+        api_key: `ELHIO_API_KEY`. Required for every API request. A client built
             without one can only run `engine="local"` detection. Any API call it makes
             raises an error rather than going out unauthenticated.
-        space_id: `GUARD_SPACE_ID`. Required for cloud calls.
-        organization_id: `GUARD_ORGANIZATION_ID`. Default owner for `Spaces.create` and
+        space_id: `ELHIO_SPACE_ID`. Required for API calls.
+        organization_id: `ELHIO_ORGANIZATION_ID`. Default owner for `Spaces.create` and
             the organization `Runners.list` scopes to.
-        base_url: `GUARD_BASE_URL`. Defaults to `https://api.elhio.com`.
-        engine: `GUARD_ENGINE`. `"cloud"` (default) or `"local"`.
-        locale: `GUARD_LOCALE`. Defaults to `"en"`.
-        timeout: `GUARD_TIMEOUT`. Per-request HTTP timeout, defaults to `30.0`.
-        max_retries: `GUARD_MAX_RETRIES`. Defaults to `3`.
-        local_model_path: `GUARD_LOCAL_MODEL_PATH`. Only used by the local engine.
+        base_url: `ELHIO_BASE_URL`. Defaults to `https://api.elhio.com`.
+        engine: `ELHIO_ENGINE`. `"api"` (default) or `"local"`.
+        locale: `ELHIO_LOCALE`. Defaults to `"en"`.
+        timeout: `ELHIO_TIMEOUT`. Per-request HTTP timeout, defaults to `30.0`.
+        max_retries: `ELHIO_MAX_RETRIES`. Defaults to `3`.
+        local_model_path: `ELHIO_LOCAL_MODEL_PATH`. Only used by the local engine.
         env_file: Which env file to read. `None` disables `.env` entirely.
-            `GUARD_ENV_FILE` overrides the default of `.env`.
+            `ELHIO_ENV_FILE` overrides the default of `.env`.
         http_client: Supply your own `httpx.Client` to control pooling or proxies.
 
     Example:
         ```python
-        with GuardClient(api_key=KEY, space_id=SPACE) as client:
+        with ElhioClient(api_key=KEY, space_id=SPACE) as client:
             result = client.analyze("photo.jpg")
             print(result.max_score)
         ```
@@ -320,24 +320,24 @@ class GuardClient(_ClientBase):
         Build a synchronous client.
 
         Args:
-            api_key: `GUARD_API_KEY`. Required for every cloud request. A client built
+            api_key: `ELHIO_API_KEY`. Required for every API request. A client built
                 without one can only run `engine="local"` detection. Any API call it
                 makes raises an error rather than going out unauthenticated.
-            space_id: `GUARD_SPACE_ID`. Required for cloud calls.
-            organization_id: `GUARD_ORGANIZATION_ID`. Default owner for new spaces,
+            space_id: `ELHIO_SPACE_ID`. Required for API calls.
+            organization_id: `ELHIO_ORGANIZATION_ID`. Default owner for new spaces,
                 and the organization runners are scoped to.
-            base_url: `GUARD_BASE_URL`. Defaults to `https://api.elhio.com`.
-            engine: `GUARD_ENGINE`. `"cloud"` (default) or `"local"`.
-            locale: `GUARD_LOCALE`. Defaults to `"en"`.
-            timeout: `GUARD_TIMEOUT`. Per-request HTTP timeout, defaults to `30.0`.
-            max_retries: `GUARD_MAX_RETRIES`. Defaults to `3`.
-            local_model_path: `GUARD_LOCAL_MODEL_PATH`. Only used by the local engine.
+            base_url: `ELHIO_BASE_URL`. Defaults to `https://api.elhio.com`.
+            engine: `ELHIO_ENGINE`. `"api"` (default) or `"local"`.
+            locale: `ELHIO_LOCALE`. Defaults to `"en"`.
+            timeout: `ELHIO_TIMEOUT`. Per-request HTTP timeout, defaults to `30.0`.
+            max_retries: `ELHIO_MAX_RETRIES`. Defaults to `3`.
+            local_model_path: `ELHIO_LOCAL_MODEL_PATH`. Only used by the local engine.
             env_file: Which env file to read. `None` disables `.env` entirely.
             http_client: Supply your own `httpx.Client` to control pooling or proxies.
                 When given, closing this client leaves it open.
 
         Raises:
-            GuardError: Cloud mode without an API key, or an unknown engine.
+            ElhioError: API mode without an API key, or an unknown engine.
 
         Note:
             Every argument defaults to `None` meaning it is not provided. This is what
@@ -387,7 +387,7 @@ class GuardClient(_ClientBase):
         """
         Run the full detection lifecycle for one piece of media.
 
-        In cloud mode this creates a prediction, uploads the bytes, confirms the upload,
+        In API mode this creates a prediction, uploads the bytes, confirms the upload,
         polls until processing finishes, and returns the result. In local mode it runs
         on-device and makes no network calls.
 
@@ -407,15 +407,15 @@ class GuardClient(_ClientBase):
 
         Raises:
             PredictionFailedError: Processing ended as `failed` or `canceled`.
-            GuardTimeoutError: Processing did not finish within `timeout`.
+            ElhioTimeoutError: Processing did not finish within `timeout`.
             UnsupportedMediaTypeError: The media type is not accepted.
             LocalEngineNotInstalledError: Local was requested without the extra.
-            GuardLocalEngineError: The local engine failed. Subclasses distinguish a
+            ElhioLocalEngineError: The local engine failed. Subclasses distinguish a
                 model that would not load from media that would not decode.
 
         Example:
             ```python
-            with GuardClient() as client:
+            with ElhioClient() as client:
                 result = client.analyze("photo.jpg")
                 for item in result.results:
                     print(item.label, item.score)
@@ -447,7 +447,7 @@ class GuardClient(_ClientBase):
         detail = self.predictions.get(prediction.id)
         results = detail.result_payload.results if detail.result_payload else []
         return DetectionResult(
-            engine=Engine.CLOUD, results=results, prediction_id=prediction.id
+            engine=Engine.API, results=results, prediction_id=prediction.id
         )
 
     def estimate_tokens(
@@ -486,7 +486,7 @@ class GuardClient(_ClientBase):
             A `TokenEstimate` carrying the breakdown as well as the total.
 
         Raises:
-            GuardError: Values are missing or out of range, or the resolution exceeds
+            ElhioError: Values are missing or out of range, or the resolution exceeds
                 the top tier.
 
         Note:
@@ -521,19 +521,19 @@ class GuardClient(_ClientBase):
             The token multiplier of the space.
 
         Raises:
-            GuardError: No space id is available, or the space reports no multiplier.
-            GuardNotFoundError: Unknown space, or you cannot see it.
+            ElhioError: No space id is available, or the space reports no multiplier.
+            ElhioNotFoundError: Unknown space, or you cannot see it.
         """
         effective = space_id if space_id is not None else self._space_id
         if effective is None:
-            raise GuardError(
+            raise ElhioError(
                 "A multiplier is required to estimate tokens. Pass multiplier=... to "
                 "skip the lookup, or space_id=... (or set one on the client) so it can "
                 "be read from the space."
             )
         detail = self.spaces.get(effective)
         if detail.predictor_multiplier is None:
-            raise GuardError(
+            raise ElhioError(
                 f"Space {effective} reports no predictor_multiplier. "
                 f"Pass multiplier=... explicitly."
             )
@@ -548,7 +548,7 @@ class GuardClient(_ClientBase):
         """
         self._transport.close()
 
-    def __enter__(self) -> GuardClient:
+    def __enter__(self) -> ElhioClient:
         """
         Enter a context manager.
 
@@ -568,16 +568,16 @@ class GuardClient(_ClientBase):
         self.close()
 
 
-class AsyncGuardClient(_ClientBase):
+class AsyncElhioClient(_ClientBase):
     """
-    Asynchronous Guard client. Mirrors `GuardClient`.
+    Asynchronous Elhio client. Mirrors `ElhioClient`.
 
-    Takes the same arguments and the same `GUARD_*` and `.env` fallbacks. See
-    `GuardClient` for the full list.
+    Takes the same arguments and the same `ELHIO_*` and `.env` fallbacks. See
+    `ElhioClient` for the full list.
 
     Example:
         ```python
-        async with AsyncGuardClient(api_key=KEY, space_id=SPACE) as client:
+        async with AsyncElhioClient(api_key=KEY, space_id=SPACE) as client:
             result = await client.analyze("photo.jpg")
         ```
     """
@@ -601,24 +601,24 @@ class AsyncGuardClient(_ClientBase):
         Build an asynchronous client.
 
         Args:
-            api_key: `GUARD_API_KEY`. Required for every cloud request. A client
+            api_key: `ELHIO_API_KEY`. Required for every API request. A client
                 built without one can only run `engine="local"` detection. Any API
                 call it makes raises an error rather than going out unauthenticated.
-            space_id: `GUARD_SPACE_ID`. Required for cloud calls.
-            organization_id: `GUARD_ORGANIZATION_ID`. Default owner for new spaces,
+            space_id: `ELHIO_SPACE_ID`. Required for API calls.
+            organization_id: `ELHIO_ORGANIZATION_ID`. Default owner for new spaces,
                 and the organization runners are scoped to.
-            base_url: `GUARD_BASE_URL`. Defaults to `https://api.elhio.com`.
-            engine: `GUARD_ENGINE`. `"cloud"` (default) or `"local"`.
-            locale: `GUARD_LOCALE`. Defaults to `"en"`.
-            timeout: `GUARD_TIMEOUT`. Per-request HTTP timeout, defaults to `30.0`.
-            max_retries: `GUARD_MAX_RETRIES`. Defaults to `3`.
-            local_model_path: `GUARD_LOCAL_MODEL_PATH`. Only used by the local engine.
+            base_url: `ELHIO_BASE_URL`. Defaults to `https://api.elhio.com`.
+            engine: `ELHIO_ENGINE`. `"api"` (default) or `"local"`.
+            locale: `ELHIO_LOCALE`. Defaults to `"en"`.
+            timeout: `ELHIO_TIMEOUT`. Per-request HTTP timeout, defaults to `30.0`.
+            max_retries: `ELHIO_MAX_RETRIES`. Defaults to `3`.
+            local_model_path: `ELHIO_LOCAL_MODEL_PATH`. Only used by the local engine.
             env_file: Which env file to read. `None` disables `.env` entirely.
             http_client: Supply your own `httpx.AsyncClient` to control pooling or
                 proxies. When given, closing this client leaves it open.
 
         Raises:
-            GuardError: Cloud mode without an API key, or an unknown engine.
+            ElhioError: API mode without an API key, or an unknown engine.
 
         Note:
             Every argument defaults to `None` meaning it is not provided. This is what
@@ -671,7 +671,7 @@ class AsyncGuardClient(_ClientBase):
         Run the full detection lifecycle for one piece of media.
 
         Returns:
-            A `DetectionResult`. See `GuardClient.analyze` for every argument and the
+            A `DetectionResult`. See `ElhioClient.analyze` for every argument and the
             errors it can raise.
         """
         data, resolved_type, name = resolve_media(
@@ -702,7 +702,7 @@ class AsyncGuardClient(_ClientBase):
         detail = await self.predictions.get(prediction.id)
         results = detail.result_payload.results if detail.result_payload else []
         return DetectionResult(
-            engine=Engine.CLOUD, results=results, prediction_id=prediction.id
+            engine=Engine.API, results=results, prediction_id=prediction.id
         )
 
     async def estimate_tokens(
@@ -722,7 +722,7 @@ class AsyncGuardClient(_ClientBase):
         Project what analyzing this media will cost before creating a prediction.
 
         Returns:
-            A `TokenEstimate`. See `GuardClient.estimate_tokens` for every argument.
+            A `TokenEstimate`. See `ElhioClient.estimate_tokens` for every argument.
 
         Warning:
             This is an estimate, not a quote. `payed_tokens` on the finished prediction
@@ -755,19 +755,19 @@ class AsyncGuardClient(_ClientBase):
             The token multiplier of the space.
 
         Raises:
-            GuardError: No space id is available, or the space reports no multiplier.
-            GuardNotFoundError: Unknown space, or you cannot see it.
+            ElhioError: No space id is available, or the space reports no multiplier.
+            ElhioNotFoundError: Unknown space, or you cannot see it.
         """
         effective = space_id if space_id is not None else self._space_id
         if effective is None:
-            raise GuardError(
+            raise ElhioError(
                 "A multiplier is required to estimate tokens. Pass multiplier=... to "
                 "skip the lookup, or space_id=... (or set one on the client) so it can "
                 "be read from the space."
             )
         detail = await self.spaces.get(effective)
         if detail.predictor_multiplier is None:
-            raise GuardError(
+            raise ElhioError(
                 f"Space {effective} reports no predictor_multiplier. "
                 f"Pass multiplier=... explicitly."
             )
@@ -781,7 +781,7 @@ class AsyncGuardClient(_ClientBase):
         """
         await self._transport.aclose()
 
-    async def __aenter__(self) -> AsyncGuardClient:
+    async def __aenter__(self) -> AsyncElhioClient:
         """
         Enter an async context manager.
 

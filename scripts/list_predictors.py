@@ -3,7 +3,7 @@
 Print the predictors available to your API key along with their IDs.
 
 A predictor is the model that powers a space. The `spaces.create` function requires a
-predictor ID, making this script useful for finding one. Only the `GUARD_API_KEY` is
+predictor ID, making this script useful for finding one. Only the `ELHIO_API_KEY` is
 required. Everything else resolves through the standard client precedence using
 arguments, the environment, or a `.env` file.
 
@@ -23,7 +23,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from guard_client import GuardClient, GuardError
+from elhio import ElhioClient, ElhioError
 
 
 def parse_args() -> argparse.Namespace:
@@ -64,7 +64,7 @@ def main() -> int:
     }
 
     try:
-        with GuardClient() as client:
+        with ElhioClient() as client:
             print(f"Predictors on {client.base_url}\n")
 
             rows = []
@@ -87,7 +87,7 @@ def main() -> int:
 
             print(f"\n{len(rows)} predictor(s).")
             print("Pass one of the ids above as predictor_id when creating a space.")
-    except GuardError as exc:
+    except ElhioError as exc:
         print(f"FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
 

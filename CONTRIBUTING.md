@@ -1,6 +1,6 @@
-# Contributing to Guard
+# Contributing to the Elhio Python Client
 
-Thank you for considering contributing to Guard! We welcome contributions from everyone, whether it’s fixing bugs, 
+Thank you for considering contributing to the Elhio Python client! We welcome contributions from everyone, whether it’s fixing bugs, 
 adding new features, sharpening the ergonomics, or improving documentation.
 
 The following is a set of guidelines for contributing to this repository.
@@ -26,7 +26,7 @@ Before you start writing code, make sure your development environment is set up 
 1. Install prerequisites: [uv](https://docs.astral.sh/uv/) and Python 3.10 or newer. You do not need to install Python 
 yourself — uv will fetch a suitable interpreter.
 
-2. Clone your fork: `git clone https://github.com/YOUR_USERNAME/guard-python.git`
+2. Clone your fork: `git clone https://github.com/YOUR_USERNAME/elhio-python.git`
 
 3. Sync the environment: `uv sync`
 
@@ -107,7 +107,7 @@ this script synchronized across both repositories.
 
 ### Working on the Local Engine
 
-The `local` engine routes through `src/guard_client/local.py` to `guard-local-detector`, the optional on-device engine. 
+The `local` engine routes through `src/elhio/local.py` to `guard-local-detector`, the optional on-device engine. 
 It is not installed by default, so you will need to install the extra when you need it.
 
 The test suite drives a fake implementing the `LocalEngine` protocol, allowing everything to pass without the engine 
@@ -128,11 +128,11 @@ you are finished, running `uv sync` returns you to the default environment.
 
 The test suite is fully mocked and never touches the network. To exercise the real lifecycle end-to-end, create an 
 prediction. **This runs against production by default and spends real tokens** — one prediction per run. You can point it 
-elsewhere using the `GUARD_BASE_URL` environment variable.
+elsewhere using the `ELHIO_BASE_URL` environment variable.
 
 ```bash
-export GUARD_API_KEY=... # a token_raw from POST /api/v1/tokens/
-export GUARD_SPACE_ID=...
+export ELHIO_API_KEY=... # a token_raw from POST /api/v1/tokens/
+export ELHIO_SPACE_ID=...
 
 # see the space and the projected cost, creating nothing
 uv run python scripts/create_prediction.py path/to/photo.jpg --list-only
@@ -140,13 +140,13 @@ uv run python scripts/create_prediction.py path/to/photo.jpg --list-only
 uv run python scripts/create_prediction.py path/to/photo.jpg
 
 # against a local dev server instead
-GUARD_BASE_URL=http://localhost:8000 uv run python scripts/create_prediction.py path/to/photo.jpg
+ELHIO_BASE_URL=http://localhost:8000 uv run python scripts/create_prediction.py path/to/photo.jpg
 
 # on-device, which needs no space, no network and no tokens
 uv run python scripts/create_prediction.py path/to/photo.jpg --engine local
 ```
 
-Credentials resolve the same way everywhere in this client: explicit arguments, followed by `GUARD_* `environment 
+Credentials resolve the same way everywhere in this client: explicit arguments, followed by `ELHIO_* `environment 
 variables, and finally a `.env` file. You can simply run `cp .env.example .env` and fill in your details instead of 
 exporting variables. The `.env` file is git-ignored and must stay that way. Please never put a real key in 
 `.env.example`.
@@ -173,7 +173,7 @@ uv run python scripts/create_prediction.py path/to/photo.jpg --list-only
 This package is mostly a thin, well-typed shell around an HTTP API, but a few things in it are load-bearing in ways that 
 are not obvious from the code.
 
-**`import guard_client` must never import `guard_local`.** Because the local engine is optional, `local.py` imports it 
+**`import elhio` must never import `guard_local`.** Because the local engine is optional, `local.py` imports it 
 lazily inside the call. The `tests/test_local.py` file checks this in a subprocess. An in-process assertion would only 
 report whatever the rest of the test session had already imported.
 
@@ -185,14 +185,14 @@ this package.
 the contract has changed. It is excluded from `ruff format` and carries its own per-file-ignores entry to preserve this. 
 Please do not reformat it, and if you modify it, be sure to update both copies.
 
-**Everything raised must subclass `GuardError`.** That is the promise our `except` clauses rely on. The engine's own 
+**Everything raised must subclass `ElhioError`.** That is the promise our `except` clauses rely on. The engine's own 
 exceptions do not subclass it, so `local.py` translates each one before it escapes using `_map_local_error`. Anything 
 that does not come from `guard_local` propagates untouched. This is intentional, as a bug in the engine should surface 
 exactly as the bug it is.
 
 **The target labels are a public API.** `_adapt` derives each local result's id from `uuid5(namespace, label)`. Renaming a 
-label silently changes the ID that callers rely on. These labels also mirror the targets the cloud API seeds, allowing 
-users to test locally and then route to the cloud without changing their code.
+label silently changes the ID that callers rely on. These labels also mirror the targets the Elhio API seeds, allowing 
+users to test locally and then route to the Elhio API without changing their code.
 
 **Engine scores must be floats between `0.0` and `1.0`.** The `_score_to_int` function rescales by value rather than by 
 a declared scale, meaning an integer `1` would be read as full confidence rather than as near-zero.
@@ -222,9 +222,9 @@ respectful and constructive!
 
 If you aren't writing code but found a bug or have a feature idea, please open an Issue!
 
-* Provide as much detail as possible, including your Python version, operating system, and `guard_client.__version__`. 
+* Provide as much detail as possible, including your Python version, operating system, and `elhio.__version__`. 
 The `guard-local-detector` version matters too, but only for `engine="local"` reports.
-* For a failed request, include the full traceback, the status code, and the request id. Every `GuardAPIError` carries 
+* For a failed request, include the full traceback, the status code, and the request id. Every `ElhioAPIError` carries 
 one as `.request_id`, taken from the server's `x-request-id` header — it is the single most useful thing in a report, 
 because it lets us find your exact request in our logs.
 * If media was flagged incorrectly, please provide feedback by verifying the result against one of our verification 

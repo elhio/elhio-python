@@ -3,7 +3,7 @@
 Print the spaces available to your API key along with their IDs.
 
 Creating a prediction requires a `space_id`. This script helps you find one to place in
-your `.env` file as `GUARD_SPACE_ID`. Only the `GUARD_API_KEY` is required. Everything
+your `.env` file as `ELHIO_SPACE_ID`. Only the `ELHIO_API_KEY` is required. Everything
 else resolves through the standard client precedence using arguments, the environment,
 or a `.env` file.
 
@@ -24,7 +24,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from guard_client import GuardClient, GuardError
+from elhio import ElhioClient, ElhioError
 
 
 def parse_args() -> argparse.Namespace:
@@ -76,7 +76,7 @@ def main() -> int:
     }
 
     try:
-        with GuardClient() as client:
+        with ElhioClient() as client:
             print(f"Spaces on {client.base_url}\n")
 
             rows = []
@@ -103,8 +103,8 @@ def main() -> int:
                 )
 
             print(f"\n{len(rows)} space(s).")
-            print("Put one of the ids above in .env as GUARD_SPACE_ID.")
-    except GuardError as exc:
+            print("Put one of the ids above in .env as ELHIO_SPACE_ID.")
+    except ElhioError as exc:
         print(f"FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
 

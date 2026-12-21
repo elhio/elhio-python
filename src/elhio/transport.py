@@ -16,22 +16,22 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 import httpx
 
 from .exceptions import (
-    GuardAPIError,
-    GuardAuthError,
-    GuardConflictError,
-    GuardConnectionError,
-    GuardError,
-    GuardNotFoundError,
-    GuardPaymentRequiredError,
-    GuardRateLimitError,
-    GuardServerError,
-    GuardUploadError,
-    GuardValidationError,
+    ElhioAPIError,
+    ElhioAuthError,
+    ElhioConflictError,
+    ElhioConnectionError,
+    ElhioError,
+    ElhioNotFoundError,
+    ElhioPaymentRequiredError,
+    ElhioRateLimitError,
+    ElhioServerError,
+    ElhioUploadError,
+    ElhioValidationError,
 )
 
 __all__ = ["AsyncTransport", "SyncTransport", "TransportConfig", "DEFAULT_BASE_URL"]
 
-#: The Guard API every client talks to unless `base_url` or `GUARD_BASE_URL` says
+#: The Elhio API every client talks to unless `base_url` or `ELHIO_BASE_URL` says
 #: otherwise.
 DEFAULT_BASE_URL = "https://api.elhio.com"
 
@@ -59,7 +59,7 @@ class TransportConfig:
 
     Attributes:
         api_key: Bearer token sent on every API request. `None` is allowed only for
-            local-only use. Any API request made without one raises `GuardError` rather
+            local-only use. Any API request made without one raises `ElhioError` rather
             than going out unauthenticated. Presigned uploads and media downloads are
             unaffected.
         base_url: API root, without a trailing slash.
@@ -132,14 +132,14 @@ def _raise_for_status(response: httpx.Response) -> None:
         response: The response to inspect.
 
     Raises:
-        GuardAuthError: On 401 or 403 status.
-        GuardPaymentRequiredError: On 402 status.
-        GuardNotFoundError: On 404 status.
-        GuardConflictError: On 409 status.
-        GuardValidationError: On 422 status.
-        GuardRateLimitError: On 429 status.
-        GuardServerError: On any 5xx status.
-        GuardAPIError: On any other non-2xx status.
+        ElhioAuthError: On 401 or 403 status.
+        ElhioPaymentRequiredError: On 402 status.
+        ElhioNotFoundError: On 404 status.
+        ElhioConflictError: On 409 status.
+        ElhioValidationError: On 422 status.
+        ElhioRateLimitError: On 429 status.
+        ElhioServerError: On any 5xx status.
+        ElhioAPIError: On any other non-2xx status.
     """
     if response.is_success:
         return
@@ -154,18 +154,18 @@ def _raise_for_status(response: httpx.Response) -> None:
     }
 
     if status in (401, 403):
-        raise GuardAuthError(message, **kwargs)
+        raise ElhioAuthError(message, **kwargs)
     if status == 402:
-        raise GuardPaymentRequiredError(message, **kwargs)
+        raise ElhioPaymentRequiredError(message, **kwargs)
     if status == 404:
-        raise GuardNotFoundError(message, **kwargs)
+        raise ElhioNotFoundError(message, **kwargs)
     if status == 409:
-        raise GuardConflictError(message, **kwargs)
+        raise ElhioConflictError(message, **kwargs)
     if status == 422:
-        raise GuardValidationError(message, **kwargs)
+        raise ElhioValidationError(message, **kwargs)
     if status == 429:
         retry_after = response.headers.get("retry-after")
-        raise GuardRateLimitError(
+        raise ElhioRateLimitError(
             message,
             retry_after=float(retry_after)
             if retry_after and retry_after.isdigit()
@@ -173,8 +173,8 @@ def _raise_for_status(response: httpx.Response) -> None:
             **kwargs,
         )
     if status >= 500:
-        raise GuardServerError(message, **kwargs)
-    raise GuardAPIError(message, **kwargs)
+        raise ElhioServerError(message, **kwargs)
+    raise ElhioAPIError(message, **kwargs)
 
 
 def _backoff_delay(attempt: int, response: Optional[httpx.Response]) -> float:
@@ -235,7 +235,7 @@ class _TransportBase:
             token.
 
         Raises:
-            GuardError: If no API key was configured. Every API request must be
+            ElhioError: If no API key was configured. Every API request must be
                 authenticated, so this refuses before the request is sent rather than
                 letting an anonymous one through.
 
@@ -245,9 +245,9 @@ class _TransportBase:
             is also why they keep working on a keyless client.
         """
         if not self._config.api_key:
-            raise GuardError(
-                "An API key is required for cloud requests. Pass api_key=..., set the "
-                "GUARD_API_KEY environment variable, or put it in a .env file (see "
+            raise ElhioError(
+                "An API key is required for API requests. Pass api_key=..., set the "
+                "ELHIO_API_KEY environment variable, or put it in a .env file (see "
                 ".env.example). This client was built without one, so only "
                 'engine="local" detection is available.'
             )
@@ -357,9 +357,9 @@ class SyncTransport(_TransportBase):
             The decoded JSON body, or `None` for an empty response.
 
         Raises:
-            GuardAPIError: If the API returned a non-2xx status. Which subclass depends
+            ElhioAPIError: If the API returned a non-2xx status. Which subclass depends
                 on the status code.
-            GuardConnectionError: If the request never reached the API.
+            ElhioConnectionError: If the request never reached the API.
         """
         url = f"{self._config.base_url}{path}"
         merged_headers = {**self._build_headers(), **(headers or {})}
@@ -382,7 +382,7 @@ class SyncTransport(_TransportBase):
                 if not self._should_retry(
                     attempt=attempt, method=method, retry=retry, response=None
                 ):
-                    raise GuardConnectionError(
+                    raise ElhioConnectionError(
                         f"Request to {url} failed: {exc}"
                     ) from exc
                 time.sleep(_backoff_delay(attempt, None))
@@ -397,7 +397,7 @@ class SyncTransport(_TransportBase):
             _raise_for_status(response)
             return _decode(response)
 
-        raise GuardConnectionError(f"Request to {url} failed after retries: {last_exc}")
+        raise ElhioConnectionError(f"Request to {url} failed after retries: {last_exc}")
 
     def upload(
         self, url: str, fields: Mapping[str, str], filename: str, data: bytes
@@ -412,7 +412,7 @@ class SyncTransport(_TransportBase):
             data: The media bytes.
 
         Raises:
-            GuardUploadError: If storage rejected the upload or could not be reached.
+            ElhioUploadError: If storage rejected the upload or could not be reached.
 
         Note:
             This deliberately bypasses `request`. The presigned policy must not receive
@@ -427,10 +427,10 @@ class SyncTransport(_TransportBase):
                 files={"file": (filename, data)},
             )
         except httpx.HTTPError as exc:
-            raise GuardUploadError(f"Media upload to {url} failed: {exc}") from exc
+            raise ElhioUploadError(f"Media upload to {url} failed: {exc}") from exc
 
         if not response.is_success:
-            raise GuardUploadError(
+            raise ElhioUploadError(
                 f"Media upload failed: {response.status_code} {response.reason_phrase}",
                 status_code=response.status_code,
             )
@@ -516,8 +516,8 @@ class AsyncTransport(_TransportBase):
             The decoded JSON body, or `None` for an empty response.
 
         Raises:
-            GuardAPIError: If the API returned a non-2xx status.
-            GuardConnectionError: If the request never reached the API.
+            ElhioAPIError: If the API returned a non-2xx status.
+            ElhioConnectionError: If the request never reached the API.
         """
         url = f"{self._config.base_url}{path}"
         merged_headers = {**self._build_headers(), **(headers or {})}
@@ -540,7 +540,7 @@ class AsyncTransport(_TransportBase):
                 if not self._should_retry(
                     attempt=attempt, method=method, retry=retry, response=None
                 ):
-                    raise GuardConnectionError(
+                    raise ElhioConnectionError(
                         f"Request to {url} failed: {exc}"
                     ) from exc
                 await asyncio.sleep(_backoff_delay(attempt, None))
@@ -555,7 +555,7 @@ class AsyncTransport(_TransportBase):
             _raise_for_status(response)
             return _decode(response)
 
-        raise GuardConnectionError(f"Request to {url} failed after retries: {last_exc}")
+        raise ElhioConnectionError(f"Request to {url} failed after retries: {last_exc}")
 
     async def upload(
         self, url: str, fields: Mapping[str, str], filename: str, data: bytes
@@ -570,7 +570,7 @@ class AsyncTransport(_TransportBase):
             data: The media bytes.
 
         Raises:
-            GuardUploadError: If storage rejected the upload or could not be reached.
+            ElhioUploadError: If storage rejected the upload or could not be reached.
 
         Note:
             This carries no `Authorization` header for the reason given on
@@ -583,10 +583,10 @@ class AsyncTransport(_TransportBase):
                 files={"file": (filename, data)},
             )
         except httpx.HTTPError as exc:
-            raise GuardUploadError(f"Media upload to {url} failed: {exc}") from exc
+            raise ElhioUploadError(f"Media upload to {url} failed: {exc}") from exc
 
         if not response.is_success:
-            raise GuardUploadError(
+            raise ElhioUploadError(
                 f"Media upload failed: {response.status_code} {response.reason_phrase}",
                 status_code=response.status_code,
             )
@@ -630,14 +630,14 @@ def _decode(response: httpx.Response) -> Any:
         The parsed JSON, or `None` for a 204 status or an empty body.
 
     Raises:
-        GuardAPIError: If the body was not JSON despite a success status.
+        ElhioAPIError: If the body was not JSON despite a success status.
     """
     if response.status_code == 204 or not response.content:
         return None
     try:
         return response.json()
     except ValueError as exc:
-        raise GuardAPIError(
+        raise ElhioAPIError(
             f"Expected a JSON response but got "
             f"{response.headers.get('content-type')!r}",
             status_code=response.status_code,

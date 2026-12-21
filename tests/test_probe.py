@@ -12,7 +12,7 @@ import struct
 
 import pytest
 
-from guard_client import GuardError, MediaType, UnsupportedMediaTypeError, probe_media
+from elhio import ElhioError, MediaType, UnsupportedMediaTypeError, probe_media
 
 from .conftest import png_bytes
 
@@ -235,7 +235,7 @@ def test_unparseable_header_names_the_escape_hatch():
     """
     broken = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40  # PNG magic, no IHDR
 
-    with pytest.raises(GuardError) as exc_info:
+    with pytest.raises(ElhioError) as exc_info:
         probe_media(broken, filename="broken.png")
 
     message = str(exc_info.value)
@@ -247,7 +247,7 @@ def test_truncated_header_raises_rather_than_guessing():
     """
     Verify a truncated media file raises an error rather than guessing the dimensions.
     """
-    with pytest.raises(GuardError, match="Could not read"):
+    with pytest.raises(ElhioError, match="Could not read"):
         probe_media(b"GIF89a", filename="tiny.gif")
 
 
@@ -263,5 +263,5 @@ def test_zero_dimensions_are_rejected():
     """
     Verify that a media header reporting dimensions of zero is treated as an error.
     """
-    with pytest.raises(GuardError, match="0x0 frame"):
+    with pytest.raises(ElhioError, match="0x0 frame"):
         probe_media(gif_with_size(0, 0), filename="empty.gif")

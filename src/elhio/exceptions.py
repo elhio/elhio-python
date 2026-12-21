@@ -1,47 +1,47 @@
 """
-Exception hierarchy for the Guard client.
+Exception hierarchy for the Elhio client.
 
-Everything raised by this package derives from `GuardError`. This ensures a single
-`except GuardError` block catches any client failure. Below that base class, errors
+Everything raised by this package derives from `ElhioError`. This ensures a single
+`except ElhioError` block catches any client failure. Below that base class, errors
 split into two families: those raised locally before a request is sent, and
-`GuardAPIError` subclasses carrying a status code the server returned.
+`ElhioAPIError` subclasses carrying a status code the server returned.
 
 Catching specific exceptions is worthwhile when the response dictates a different
-action. A `GuardConflictError` usually means the action was already done, which is
-often benign, while a `GuardPaymentRequiredError` needs human intervention.
+action. A `ElhioConflictError` usually means the action was already done, which is
+often benign, while a `ElhioPaymentRequiredError` needs human intervention.
 
-The on-device engine forms a third family under `GuardLocalEngineError`. The
+The on-device engine forms a third family under `ElhioLocalEngineError`. The
 `guard-local-detector` package raises its own hierarchy rooted at
 `guard_local.GuardLocalError`, which does not derive from anything in this package. The
-`guard_client.local` module translates each of those errors into the appropriate
-`GuardLocalEngineError` subclass before it reaches a caller. This keeps the promise
-that `except GuardError` will catch everything this client can raise regardless of which
+`elhio.local` module translates each of those errors into the appropriate
+`ElhioLocalEngineError` subclass before it reaches a caller. This keeps the promise
+that `except ElhioError` will catch everything this client can raise regardless of which
 engine ran.
 
 Examples:
     ```python
-    from guard_client import (
+    from elhio import (
         PredictionFailedError,
-        GuardAuthError,
-        GuardError,
-        GuardTimeoutError,
+        ElhioAuthError,
+        ElhioError,
+        ElhioTimeoutError,
     )
 
     try:
         result = client.analyze("photo.jpg")
-    except GuardAuthError:
+    except ElhioAuthError:
         pass  # Handle bad or expired API key
     except PredictionFailedError as exc:
         pass  # Processing ended "failed" or "canceled". exc.status says which.
-    except GuardTimeoutError:
+    except ElhioTimeoutError:
         pass  # Still processing when the deadline passed
-    except GuardError:
+    except ElhioError:
         pass  # Anything else from this client
     ```
 
 Note:
     Values are validated locally wherever the rule is knowable without the server. Most
-    mistakes raise a plain `GuardError` before any request is sent. This is deliberate
+    mistakes raise a plain `ElhioError` before any request is sent. This is deliberate
     because a wasted round-trip produces a worse error message than a local check.
 """
 
@@ -52,27 +52,27 @@ from uuid import UUID
 
 __all__ = [
     "PredictionFailedError",
-    "GuardAPIError",
-    "GuardAuthError",
-    "GuardConflictError",
-    "GuardConnectionError",
-    "GuardError",
-    "GuardLocalEngineError",
-    "GuardLocalModelError",
-    "GuardMediaDecodeError",
-    "GuardNotFoundError",
-    "GuardPaymentRequiredError",
-    "GuardRateLimitError",
-    "GuardServerError",
-    "GuardTimeoutError",
-    "GuardUploadError",
-    "GuardValidationError",
+    "ElhioAPIError",
+    "ElhioAuthError",
+    "ElhioConflictError",
+    "ElhioConnectionError",
+    "ElhioError",
+    "ElhioLocalEngineError",
+    "ElhioLocalModelError",
+    "ElhioMediaDecodeError",
+    "ElhioNotFoundError",
+    "ElhioPaymentRequiredError",
+    "ElhioRateLimitError",
+    "ElhioServerError",
+    "ElhioTimeoutError",
+    "ElhioUploadError",
+    "ElhioValidationError",
     "LocalEngineNotInstalledError",
     "UnsupportedMediaTypeError",
 ]
 
 
-class GuardError(Exception):
+class ElhioError(Exception):
     """
     Base class for every error raised by this package.
 
@@ -81,7 +81,7 @@ class GuardError(Exception):
     """
 
 
-class GuardAPIError(GuardError):
+class ElhioAPIError(ElhioError):
     """
     The API returned a non-2xx response.
 
@@ -136,7 +136,7 @@ class GuardAPIError(GuardError):
         return f"[{self.status_code}] {base}" if self.status_code else base
 
 
-class GuardAuthError(GuardAPIError):
+class ElhioAuthError(ElhioAPIError):
     """
     The API key is missing, invalid, or lacks permission (401/403).
 
@@ -145,7 +145,7 @@ class GuardAuthError(GuardAPIError):
     """
 
 
-class GuardNotFoundError(GuardAPIError):
+class ElhioNotFoundError(ElhioAPIError):
     """
     The requested resource does not exist (404).
 
@@ -156,7 +156,7 @@ class GuardNotFoundError(GuardAPIError):
     """
 
 
-class GuardValidationError(GuardAPIError):
+class ElhioValidationError(ElhioAPIError):
     """
     The request body or parameters failed server-side validation (422).
 
@@ -179,7 +179,7 @@ class GuardValidationError(GuardAPIError):
         return self.detail if isinstance(self.detail, list) else []
 
 
-class GuardPaymentRequiredError(GuardAPIError):
+class ElhioPaymentRequiredError(ElhioAPIError):
     """
     The account lacks an active subscription or a plan limit was reached (402).
 
@@ -189,7 +189,7 @@ class GuardPaymentRequiredError(GuardAPIError):
     """
 
 
-class GuardConflictError(GuardAPIError):
+class ElhioConflictError(ElhioAPIError):
     """
     The resource clashes with one that already exists (409).
 
@@ -204,7 +204,7 @@ class GuardConflictError(GuardAPIError):
     """
 
 
-class GuardRateLimitError(GuardAPIError):
+class ElhioRateLimitError(ElhioAPIError):
     """
     Too many requests (429).
 
@@ -212,10 +212,10 @@ class GuardRateLimitError(GuardAPIError):
     `Retry-After` header. This error surfaces only once those attempts are exhausted.
 
     Args:
-        *args: Forwarded to `GuardAPIError`.
+        *args: Forwarded to `ElhioAPIError`.
         retry_after: Seconds the server asked us to wait when it provided this
             information.
-        **kwargs: Forwarded to `GuardAPIError`.
+        **kwargs: Forwarded to `ElhioAPIError`.
 
     Attributes:
         retry_after: Seconds from the `Retry-After` header, or `None`.
@@ -228,15 +228,15 @@ class GuardRateLimitError(GuardAPIError):
         Store the server requested wait time alongside the response metadata.
 
         Args:
-            *args: Forwarded to `GuardAPIError`.
+            *args: Forwarded to `ElhioAPIError`.
             retry_after: Seconds from the `Retry-After` header.
-            **kwargs: Forwarded to `GuardAPIError`.
+            **kwargs: Forwarded to `ElhioAPIError`.
         """
         super().__init__(*args, **kwargs)
         self.retry_after = retry_after
 
 
-class GuardServerError(GuardAPIError):
+class ElhioServerError(ElhioAPIError):
     """
     The API failed to handle the request (5xx).
 
@@ -245,20 +245,20 @@ class GuardServerError(GuardAPIError):
     """
 
 
-class GuardConnectionError(GuardError):
+class ElhioConnectionError(ElhioError):
     """
     The request never reached the API (DNS, TLS, socket, or read timeout).
 
-    This is distinct from `GuardServerError` because nothing was processed. A create
+    This is distinct from `ElhioServerError` because nothing was processed. A create
     operation that fails this way definitely did not happen.
     """
 
 
-class GuardUploadError(GuardError):
+class ElhioUploadError(ElhioError):
     """
     The presigned S3 upload was rejected.
 
-    This is separate from `GuardAPIError` because the failing request went to storage
+    This is separate from `ElhioAPIError` because the failing request went to storage
     rather than the API, meaning it carries no `detail` payload.
 
     Args:
@@ -281,7 +281,7 @@ class GuardUploadError(GuardError):
         self.status_code = status_code
 
 
-class GuardTimeoutError(GuardError):
+class ElhioTimeoutError(ElhioError):
     """
     A prediction did not reach a terminal status before the polling deadline.
 
@@ -308,7 +308,7 @@ class GuardTimeoutError(GuardError):
         self.prediction_id = prediction_id
 
 
-class PredictionFailedError(GuardError):
+class PredictionFailedError(ElhioError):
     """
     A prediction reached a terminal status other than `completed`.
 
@@ -338,7 +338,7 @@ class PredictionFailedError(GuardError):
         self.prediction_id = prediction_id
 
 
-class UnsupportedMediaTypeError(GuardError, ValueError):
+class UnsupportedMediaTypeError(ElhioError, ValueError):
     """
     The media MIME type is not one the backend accepts.
 
@@ -347,14 +347,14 @@ class UnsupportedMediaTypeError(GuardError, ValueError):
     """
 
 
-class GuardLocalEngineError(GuardError):
+class ElhioLocalEngineError(ElhioError):
     """
     The on-device engine failed.
 
     Every failure raised by `guard-local-detector` is translated into this class or one
     of its subclasses before it leaves `LocalRunner`. The engine's own exceptions do not
-    derive from `GuardError`. Without translation, a caller writing `except GuardError`
-    would catch every cloud failure but miss every local one.
+    derive from `ElhioError`. Without translation, a caller writing `except ElhioError`
+    would catch every API failure but miss every local one.
 
     Catch this to handle any local-engine problem uniformly. Catch a subclass when the
     remedy differs. For example, a missing extra needs an install but a missing model
@@ -362,7 +362,7 @@ class GuardLocalEngineError(GuardError):
     """
 
 
-class LocalEngineNotInstalledError(GuardLocalEngineError, ImportError):
+class LocalEngineNotInstalledError(ElhioLocalEngineError, ImportError):
     """
     Local execution was requested without the optional `[local]` extra.
 
@@ -372,7 +372,7 @@ class LocalEngineNotInstalledError(GuardLocalEngineError, ImportError):
     """
 
 
-class GuardLocalModelError(GuardLocalEngineError):
+class ElhioLocalModelError(ElhioLocalEngineError):
     """
     The engine is installed but its detection model could not be loaded.
 
@@ -386,7 +386,7 @@ class GuardLocalModelError(GuardLocalEngineError):
     """
 
 
-class GuardMediaDecodeError(GuardLocalEngineError, ValueError):
+class ElhioMediaDecodeError(ElhioLocalEngineError, ValueError):
     """
     The engine accepts this media type but could not decode the bytes.
 

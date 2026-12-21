@@ -328,14 +328,14 @@ def isolate_env(tmp_path_factory, monkeypatch):
 
     Two hazards this closes:
 
-    * exported ``GUARD_*`` variables in the shell running pytest, and
+    * exported ``ELHIO_*`` variables in the shell running pytest, and
     * a real ``.env`` in the repo — ``find_dotenv`` walks *up* from the cwd, so once a
       developer creates one for ``scripts/create_prediction.py`` it would otherwise leak
       into the suite.
 
     Tests that want a ``.env`` write one into the cwd this provides.
     """
-    for key in [k for k in os.environ if k.startswith("GUARD_")]:
+    for key in [k for k in os.environ if k.startswith("ELHIO_")]:
         monkeypatch.delenv(key, raising=False)
     monkeypatch.chdir(tmp_path_factory.mktemp("cwd"))
 
@@ -351,9 +351,9 @@ def png(tmp_path):
 @pytest.fixture
 def client(isolate_env):
     """A sync client pointed at the mock base URL, with retries off for speed."""
-    from guard_client import GuardClient
+    from elhio import ElhioClient
 
-    with GuardClient(
+    with ElhioClient(
         api_key=API_KEY, space_id=SPACE_ID, base_url=BASE_URL, max_retries=0
     ) as c:
         yield c
@@ -362,9 +362,9 @@ def client(isolate_env):
 @pytest.fixture
 async def async_client(isolate_env):
     """An async client pointed at the mock base URL."""
-    from guard_client import AsyncGuardClient
+    from elhio import AsyncElhioClient
 
-    async with AsyncGuardClient(
+    async with AsyncElhioClient(
         api_key=API_KEY, space_id=SPACE_ID, base_url=BASE_URL, max_retries=0
     ) as c:
         yield c

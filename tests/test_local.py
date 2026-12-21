@@ -14,17 +14,17 @@ import sys
 
 import pytest
 
-from guard_client import (
+from elhio import (
+    ElhioClient,
+    ElhioError,
+    ElhioLocalEngineError,
+    ElhioLocalModelError,
+    ElhioMediaDecodeError,
     Engine,
-    GuardClient,
-    GuardError,
-    GuardLocalEngineError,
-    GuardLocalModelError,
-    GuardMediaDecodeError,
     LocalEngineNotInstalledError,
     UnsupportedMediaTypeError,
 )
-from guard_client.local import LocalRunner, _adapt, _score_to_int
+from elhio.local import LocalRunner, _adapt, _score_to_int
 
 from .conftest import png_bytes
 
@@ -187,7 +187,7 @@ def test_client_routes_to_local_engine():
     """
     Verify a client configured for the local engine correctly routes analysis calls.
     """
-    client = GuardClient(engine="local")
+    client = ElhioClient(engine="local")
     client._local = LocalRunner(engine=FakeEngine())
 
     result = client.analyze(png_bytes())
@@ -198,10 +198,10 @@ def test_client_routes_to_local_engine():
 
 def test_per_call_engine_override_to_local():
     """
-    Ensure a cloud-configured client can explicitly request a local analysis without
+    Ensure a API-configured client can explicitly request a local analysis without
     network access.
     """
-    client = GuardClient(api_key="k", space_id="11111111-1111-1111-1111-111111111111")
+    client = ElhioClient(api_key="k", space_id="11111111-1111-1111-1111-111111111111")
     client._local = LocalRunner(engine=FakeEngine())
 
     result = client.analyze(png_bytes(), engine="local")
@@ -213,9 +213,9 @@ async def test_async_client_routes_to_local_engine():
     """
     Verify an async client configured for the local engine routes correctly.
     """
-    from guard_client import AsyncGuardClient
+    from elhio import AsyncElhioClient
 
-    client = AsyncGuardClient(engine="local")
+    client = AsyncElhioClient(engine="local")
     client._local = LocalRunner(engine=FakeEngine())
 
     result = await client.analyze(png_bytes())
@@ -239,7 +239,7 @@ def test_missing_extra_raises_actionable_error(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", fake_import)
 
     runner = LocalRunner()
-    with pytest.raises(LocalEngineNotInstalledError, match=r"guard-client\[local\]"):
+    with pytest.raises(LocalEngineNotInstalledError, match=r"elhio\[local\]"):
         runner.analyze(png_bytes())
 
 
@@ -302,21 +302,21 @@ def test_engine_without_factory_reports_upgrade(monkeypatch):
         runner.analyze(png_bytes())
 
 
-def test_import_guard_client_does_not_import_guard_local():
+def test_import_elhio_does_not_import_guard_local():
     """
-    Verify that merely importing the guard_client package never pulls in the AGPL local
+    Verify that merely importing the elhio package never pulls in the AGPL local
     engine.
 
     Checked in a subprocess, not against this process's sys.modules. With the [local]
     extra installed, test_contract.py imports guard_local at collection time, so an
     in-process assertion would report whatever the rest of the session did rather than
-    what importing guard_client does.
+    what importing elhio does.
     """
     proc = subprocess.run(
         [
             sys.executable,
             "-c",
-            "import sys, guard_client; "
+            "import sys, elhio; "
             "assert 'guard_local' not in sys.modules, sorted(sys.modules)",
         ],
         capture_output=True,
@@ -394,11 +394,11 @@ def test_adapt_tolerates_empty_and_junk():
 
 MAPPINGS = [
     (StandInUnsupportedMediaError, UnsupportedMediaTypeError),
-    (StandInMediaDecodeError, GuardMediaDecodeError),
-    (StandInModelLoadError, GuardLocalModelError),
-    (StandInGuardLocalError, GuardLocalEngineError),
+    (StandInMediaDecodeError, ElhioMediaDecodeError),
+    (StandInModelLoadError, ElhioLocalModelError),
+    (StandInGuardLocalError, ElhioLocalEngineError),
     # anything the engine adds later still lands on the catch-all base
-    (StandInUnknownError, GuardLocalEngineError),
+    (StandInUnknownError, ElhioLocalEngineError),
 ]
 
 MAPPING_IDS = [raised.__name__ for raised, _ in MAPPINGS]
@@ -408,7 +408,7 @@ MAPPING_IDS = [raised.__name__ for raised, _ in MAPPINGS]
 def test_engine_errors_are_mapped(raised, expected):
     """
     Ensure every internal guard_local failure translates into the correct public
-    GuardError.
+    ElhioError.
     """
     runner = LocalRunner(engine=RaisingEngine(raised("boom")))
 
@@ -438,16 +438,16 @@ async def test_engine_errors_are_mapped_through_the_thread_offload(raised, expec
         await runner.analyze_async(png_bytes())
 
 
-def test_mapped_errors_are_all_guard_errors():
+def test_mapped_errors_are_all_elhio_errors():
     """
-    Verify that all mapped errors correctly derive from the base GuardError.
+    Verify that all mapped errors correctly derive from the base ElhioError.
 
-    This ensures a single except clause safely catches both cloud and local failures.
+    This ensures a single except clause safely catches both API and local failures.
     """
     for raised, _ in MAPPINGS:
         runner = LocalRunner(engine=RaisingEngine(raised("boom")))
 
-        with pytest.raises(GuardError):
+        with pytest.raises(ElhioError):
             runner.analyze(png_bytes())
 
 
@@ -469,7 +469,7 @@ def test_mapping_preserves_the_original_as_cause():
     """
     runner = LocalRunner(engine=RaisingEngine(StandInModelLoadError("model.onnx")))
 
-    with pytest.raises(GuardLocalModelError) as excinfo:
+    with pytest.raises(ElhioLocalModelError) as excinfo:
         runner.analyze(png_bytes())
 
     assert isinstance(excinfo.value.__cause__, StandInModelLoadError)
@@ -514,7 +514,7 @@ def test_constructor_failures_are_mapped_too(monkeypatch):
     monkeypatch.setitem(sys.modules, "guard_local", stub)
 
     runner = LocalRunner()
-    with pytest.raises(GuardLocalModelError, match="no model on disk"):
+    with pytest.raises(ElhioLocalModelError, match="no model on disk"):
         runner.analyze(png_bytes())
 
 
@@ -609,7 +609,7 @@ def test_client_surfaces_evidence_end_to_end():
     payload = [
         {"label": "AI-Generated", "score": 0.92, "detected": True, "matches": [MATCH]}
     ]
-    client = GuardClient(engine="local")
+    client = ElhioClient(engine="local")
     client._local = LocalRunner(engine=FakeEngine(payload))
 
     result = client.analyze(png_bytes())
@@ -624,6 +624,6 @@ def test_missing_extra_is_still_a_local_engine_error():
     Reparenting must not accidentally narrow the scope of what the original except
     clauses caught.
     """
-    assert issubclass(LocalEngineNotInstalledError, GuardLocalEngineError)
+    assert issubclass(LocalEngineNotInstalledError, ElhioLocalEngineError)
     assert issubclass(LocalEngineNotInstalledError, ImportError)
-    assert issubclass(LocalEngineNotInstalledError, GuardError)
+    assert issubclass(LocalEngineNotInstalledError, ElhioError)

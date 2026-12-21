@@ -21,7 +21,7 @@ from typing import Any, List, Optional, Tuple, Union
 
 import httpx
 
-from .exceptions import GuardError
+from .exceptions import ElhioError
 from .media import MediaSource, resolve_media
 from .models import MediaType
 
@@ -83,10 +83,10 @@ def _fetch(url: str) -> bytes:
     try:
         response = httpx.get(url, follow_redirects=True, timeout=30.0)
     except httpx.HTTPError as exc:
-        raise GuardError(f"Could not download {url}: {exc}") from exc
+        raise ElhioError(f"Could not download {url}: {exc}") from exc
 
     if not response.is_success:
-        raise GuardError(
+        raise ElhioError(
             f"Could not download {url}: {response.status_code} {response.reason_phrase}"
         )
     return response.content
@@ -127,7 +127,7 @@ def load_media(
         saved afterwards.
 
     Raises:
-        GuardError: A result object carries no media, or a URL could not be fetched.
+        ElhioError: A result object carries no media, or a URL could not be fetched.
         UnsupportedMediaTypeError: The media type is not one the API accepts.
     """
     if not _is_url(source):
@@ -136,7 +136,7 @@ def load_media(
             source = url
         elif hasattr(source, "media_url"):
             # attribute exists but is None, meaning the result has no image at all
-            raise GuardError(
+            raise ElhioError(
                 f"{type(source).__name__} has no media_url, so there is nothing to "
                 f"show. Not every result includes an image."
             )
@@ -195,9 +195,9 @@ def _open_in_viewer(data: bytes, media_type: MediaType, filename: str) -> Path:
 
     The file is not cleaned up. Viewers open asynchronously, so deleting it here would
     race the application that is about to read it. Everything lands in one
-    `guard-media-` directory so it is obvious what to purge.
+    `elhio-media-` directory so it is obvious what to purge.
     """
-    directory = Path(tempfile.mkdtemp(prefix="guard-media-"))
+    directory = Path(tempfile.mkdtemp(prefix="elhio-media-"))
     suffix = Path(filename).suffix or _EXTENSIONS.get(media_type, "")
     path = directory / (Path(filename).stem or "media")
     path = path.with_suffix(suffix)
@@ -211,7 +211,7 @@ def _open_in_viewer(data: bytes, media_type: MediaType, filename: str) -> Path:
         else:
             subprocess.run(["xdg-open", str(path)], check=False)
     except OSError as exc:  # pragma: no cover, platform dependent
-        raise GuardError(f"Could not open a viewer for {path}: {exc}") from exc
+        raise ElhioError(f"Could not open a viewer for {path}: {exc}") from exc
     return path
 
 
@@ -237,7 +237,7 @@ def show(
             unwelcome.
 
     Raises:
-        GuardError: The source carries no media or could not be fetched.
+        ElhioError: The source carries no media or could not be fetched.
 
     Example:
         ```python
@@ -317,7 +317,7 @@ def save(
         The path actually written.
 
     Raises:
-        GuardError: The source carries no media, or the target exists and
+        ElhioError: The source carries no media, or the target exists and
             `overwrite` is `False`.
     """
     data, resolved_type, name = load_media(
@@ -334,7 +334,7 @@ def save(
         )
 
     if target.exists() and not overwrite:
-        raise GuardError(f"{target} already exists. Pass overwrite=True to replace it.")
+        raise ElhioError(f"{target} already exists. Pass overwrite=True to replace it.")
 
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(data)

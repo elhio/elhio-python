@@ -1,5 +1,5 @@
 """
-Typed models for the Elhio Guard API.
+Typed models for the Elhio API.
 
 These models mirror the server's OpenAPI schemas (`/api/v1/openapi.json`). Every model
 ignores unknown fields so that additive backend changes never break the client.
@@ -14,7 +14,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .exceptions import GuardError
+from .exceptions import ElhioError
 
 __all__ = [
     "DetectionMatch",
@@ -149,12 +149,13 @@ class Engine(str, Enum):
     Which detection engine produced a result.
 
     Attributes:
-        CLOUD: The Elhio API. Creates a prediction so the result has an `prediction_id`.
+        API: Elhio checks the media on its servers. This creates a prediction, so the
+            result has a `prediction_id`.
         LOCAL: The optional on-device engine. Creates nothing server-side so
             the result has no `prediction_id` and cannot be shared or reacted to.
     """
 
-    CLOUD = "cloud"
+    API = "api"
     LOCAL = "local"
 
 
@@ -383,7 +384,7 @@ def coerce_enum(value: Union[E, str], enum_cls: Type[E], *, field: str) -> E:
         The matched enum member.
 
     Raises:
-        GuardError: If `value` is not one of the `enum_cls` members.
+        ElhioError: If `value` is not one of the `enum_cls` members.
     """
     if isinstance(value, enum_cls):
         return value
@@ -391,7 +392,7 @@ def coerce_enum(value: Union[E, str], enum_cls: Type[E], *, field: str) -> E:
         return enum_cls(value)
     except ValueError as exc:
         valid = ", ".join(repr(member.value) for member in enum_cls)
-        raise GuardError(
+        raise ElhioError(
             f"Invalid {field}={value!r}. Expected one of: {valid}"
         ) from exc
 
@@ -415,11 +416,11 @@ def ensure_bool(value: object, *, field: str) -> bool:
         The boolean value if valid.
 
     Raises:
-        GuardError: If `value` is not `True` or `False`.
+        ElhioError: If `value` is not `True` or `False`.
     """
     if isinstance(value, bool):
         return value
-    raise GuardError(f"Invalid {field}={value!r}. Expected a boolean: True or False")
+    raise ElhioError(f"Invalid {field}={value!r}. Expected a boolean: True or False")
 
 
 class PresignedUploadData(_Base):
@@ -489,9 +490,9 @@ class PredictionResultItem(_Base):
         media_url: Public URL of the solution image, or `None` when this target produced
             no image. It is unauthenticated so `show` and `save` need no credentials.
         detected: The engine's threshold verdict, which knows a per-category cutoff no
-            caller could infer from `score` alone. This is `None` from the cloud API
+            caller could infer from `score` alone. This is `None` from the Elhio API
             because it does not report one.
-        matches: The evidence behind the `score`. `None` from the cloud API because it
+        matches: The evidence behind the `score`. `None` from the Elhio API because it
             returns a score without its reasons. An empty list means the local engine
             looked and found nothing.
 
@@ -664,7 +665,7 @@ class Space(_Base):
     results. `SpaceDetail` is the fuller shape from `spaces.get()`.
 
     Attributes:
-        id: Server-assigned identifier. This is what `GUARD_SPACE_ID` holds.
+        id: Server-assigned identifier. This is what `ELHIO_SPACE_ID` holds.
         status: Lifecycle status. Only `ACTIVE` is ever returned.
         created_at: When the space was created.
         name: Display name consisting of 3-50 characters.
@@ -840,7 +841,7 @@ class SpaceDetail(_Base):
         predictor_id: The model this space runs.
         predictor_name: That predictor display name.
         predictor_multiplier: Token cost multiplier. Mirrors the predictor
-            `token_multiplier` and is what `GuardClient.estimate_tokens` reads.
+            `token_multiplier` and is what `ElhioClient.estimate_tokens` reads.
         max_media_size: Largest accepted upload in bytes when the space caps it.
         enabled_media: Which media categories may be submitted.
         enabled_targets: The enabled detections as full objects rather than names.
@@ -1060,12 +1061,12 @@ SharePage = Page[Share]
 
 class DetectionResult(_Base):
     """
-    The unified return type of `GuardClient.analyze`.
+    The unified return type of `ElhioClient.analyze`.
 
-    This is identical in shape whether the cloud API or the local engine produced it.
+    This is identical in shape whether the Elhio API or the local engine produced it.
     This ensures callers can switch engines without touching the code that reads
     results. The local engine additionally fills in each item's `detected` and `matches`
-    fields which the cloud API leaves unset. Reading them is opting into extra detail,
+    fields which the Elhio API leaves unset. Reading them is opting into extra detail,
     not into a different shape.
     """
 
@@ -1105,7 +1106,7 @@ class DetectionResult(_Base):
 
 
 #: A type alias for anything carrying the scored results of a prediction, whichever call
-#: produced it. `GuardClient.analyze` returns a `DetectionResult` and
+#: produced it. `ElhioClient.analyze` returns a `DetectionResult` and
 #: `predictions.get()` returns a `PredictionDetail`. They spell the same two things
 #: differently, which the helper functions below reconcile.
 ResultSource = Union[DetectionResult, PredictionDetail]

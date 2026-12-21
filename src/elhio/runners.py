@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any, AsyncIterator, Dict, Iterator, Optional, Sequence, Union
 
-from .exceptions import GuardError
+from .exceptions import ElhioError
 from .filters import (
     MAX_LIMIT,
     IdLike,
@@ -75,7 +75,7 @@ class _RunnersBase:
             The organization id as a string.
 
         Raises:
-            GuardError: If neither source supplied an ID. Unlike other list endpoints,
+            ElhioError: If neither source supplied an ID. Unlike other list endpoints,
                 the API requires this, so there is no unfiltered fallback.
         """
         effective = (
@@ -84,10 +84,10 @@ class _RunnersBase:
             else self._default_organization_id
         )
         if effective is None:
-            raise GuardError(
+            raise ElhioError(
                 "organization_id is required for runners. Pass it to this call, set it "
-                "on the client with GuardClient(organization_id=...), or put "
-                "GUARD_ORGANIZATION_ID in your environment or .env file."
+                "on the client with ElhioClient(organization_id=...), or put "
+                "ELHIO_ORGANIZATION_ID in your environment or .env file."
             )
         return str(effective)
 
@@ -121,7 +121,7 @@ class _RunnersBase:
             The query dict with every unset filter omitted.
 
         Raises:
-            GuardError: If a filter value is invalid.
+            ElhioError: If a filter value is invalid.
         """
         validate_pagination(skip, limit)
 
@@ -161,7 +161,7 @@ class _RunnersBase:
             accepts it here.
 
         Raises:
-            GuardError: If no organization id is available, `is_default` is not a
+            ElhioError: If no organization id is available, `is_default` is not a
                 boolean, or `deployment` is not a known value.
         """
         payload: Dict[str, Any] = {
@@ -232,8 +232,8 @@ class Runners(_RunnersBase):
             A `RunnerPage`. You can iterate it like a list or read `.count`.
 
         Raises:
-            GuardError: If no organization id is available or a filter value is invalid.
-            GuardNotFoundError: If you are not a member of the organization.
+            ElhioError: If no organization id is available or a filter value is invalid.
+            ElhioNotFoundError: If you are not a member of the organization.
         """
         params = self._list_params(
             organization_id=organization_id,
@@ -303,7 +303,7 @@ class Runners(_RunnersBase):
             The requested `Runner`.
 
         Raises:
-            GuardNotFoundError: If the runner is unknown or you are not a
+            ElhioNotFoundError: If the runner is unknown or you are not a
                 member of its organization. The API does not distinguish the two.
         """
         data = self._transport.request("GET", f"{_BASE}/{runner_id}")
@@ -339,11 +339,11 @@ class Runners(_RunnersBase):
             The created `Runner` with an initial status of `pending`.
 
         Raises:
-            GuardError: If a value is invalid. Raised before any request is sent.
-            GuardPaymentRequiredError: If there is no active subscription, the runner
+            ElhioError: If a value is invalid. Raised before any request is sent.
+            ElhioPaymentRequiredError: If there is no active subscription, the runner
                 limit is reached, or the plan does not allow external runners.
-            GuardConflictError: If a runner with this name already exists here.
-            GuardNotFoundError: If the organization, predictor, or space is unknown, or
+            ElhioConflictError: If a runner with this name already exists here.
+            ElhioNotFoundError: If the organization, predictor, or space is unknown, or
                 if you do not own the organization.
 
         Examples:
@@ -373,9 +373,9 @@ class Runners(_RunnersBase):
             runner_id: The ID of the runner to delete.
 
         Raises:
-            GuardNotFoundError: If the runner is unknown or you do not own its
+            ElhioNotFoundError: If the runner is unknown or you do not own its
                 organization.
-            GuardServerError: If draining or teardown fails. The runner is left with a
+            ElhioServerError: If draining or teardown fails. The runner is left with a
                 `failed` status.
         """
         # never retried: a replay after a dropped connection would report a confusing
@@ -499,7 +499,7 @@ class AsyncRunners(_RunnersBase):
             The requested `Runner`.
 
         Raises:
-            GuardNotFoundError: If the runner is unknown or you are not a member of its
+            ElhioNotFoundError: If the runner is unknown or you are not a member of its
                 organization.
         """
         data = await self._transport.request("GET", f"{_BASE}/{runner_id}")
@@ -532,11 +532,11 @@ class AsyncRunners(_RunnersBase):
             The created `Runner` with an initial status of `pending`.
 
         Raises:
-            GuardError: If a value is invalid. Raised before any request is sent.
-            GuardPaymentRequiredError: If there is no active subscription, the runner
+            ElhioError: If a value is invalid. Raised before any request is sent.
+            ElhioPaymentRequiredError: If there is no active subscription, the runner
                 limit is reached, or the plan does not allow external runners.
-            GuardConflictError: If a runner with this name already exists here.
-            GuardNotFoundError: If the organization, predictor, or space is unknown.
+            ElhioConflictError: If a runner with this name already exists here.
+            ElhioNotFoundError: If the organization, predictor, or space is unknown.
         """
         payload = self._create_payload(
             predictor_id=predictor_id,
@@ -556,9 +556,9 @@ class AsyncRunners(_RunnersBase):
             runner_id: The ID of the runner to delete.
 
         Raises:
-            GuardNotFoundError: If the runner is unknown or you do not own its
+            ElhioNotFoundError: If the runner is unknown or you do not own its
                 organization.
-            GuardServerError: If draining or teardown fails.
+            ElhioServerError: If draining or teardown fails.
 
         Warning:
             This tears down the runner's deployment. Review `Runners.delete` for more

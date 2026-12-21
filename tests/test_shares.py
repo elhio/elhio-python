@@ -12,15 +12,15 @@ import httpx
 import pytest
 import respx
 
-from guard_client import (
+from elhio import (
     DetectionResult,
+    ElhioAPIError,
+    ElhioClient,
+    ElhioConflictError,
+    ElhioError,
+    ElhioNotFoundError,
+    ElhioServerError,
     Engine,
-    GuardAPIError,
-    GuardClient,
-    GuardConflictError,
-    GuardError,
-    GuardNotFoundError,
-    GuardServerError,
     PredictionDetail,
     PredictionResultItem,
     Share,
@@ -53,10 +53,10 @@ def body_of(route):
     return json.loads(route.calls.last.request.read())
 
 
-def cloud_result(**overrides):
-    """Build a mock DetectionResult representing a completed cloud analysis."""
+def api_result(**overrides):
+    """Build a mock DetectionResult representing a completed API analysis."""
     payload = {
-        "engine": Engine.CLOUD,
+        "engine": Engine.API,
         "prediction_id": PREDICTION_ID,
         "results": [
             PredictionResultItem(target_id=TARGET_ID, score=87, label="Deepfake")
@@ -193,7 +193,7 @@ def test_list_validates_before_sending(client, kwargs, message):
     """
     route = respx.get(SHARES_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match=message):
+    with pytest.raises(ElhioError, match=message):
         client.shares.list(**kwargs)
 
     assert not route.called
@@ -303,7 +303,7 @@ def test_create_rejects_out_of_range_expires_in(client, bad):
     """
     route = respx.post(SHARES_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="Expected between 1 and 7 days"):
+    with pytest.raises(ElhioError, match="Expected between 1 and 7 days"):
         client.shares.create(
             prediction_id=PREDICTION_ID, target_id=TARGET_ID, expires_in=bad
         )
@@ -317,7 +317,7 @@ def test_create_rejects_non_int_expires_in(client, bad):
     """Ensure non-integer values for expires_in are rejected before network requests."""
     route = respx.post(SHARES_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="Expected an integer number of days"):
+    with pytest.raises(ElhioError, match="Expected an integer number of days"):
         client.shares.create(
             prediction_id=PREDICTION_ID, target_id=TARGET_ID, expires_in=bad
         )
@@ -334,7 +334,7 @@ def test_create_for_from_detection_result(client):
     route = respx.post(SHARES_URL).mock(
         return_value=httpx.Response(200, json=share_response())
     )
-    result = cloud_result()
+    result = api_result()
 
     client.shares.create_for(result, result.results[0], expires_in=1)
 
@@ -368,10 +368,10 @@ def test_create_for_rejects_foreign_item(client):
     prediction.
     """
     route = respx.post(SHARES_URL).mock(return_value=httpx.Response(200))
-    result = cloud_result()
+    result = api_result()
     stranger = PredictionResultItem(target_id=uuid4(), score=1, label="Other")
 
-    with pytest.raises(GuardError, match="is not part of this prediction's results"):
+    with pytest.raises(ElhioError, match="is not part of this prediction's results"):
         client.shares.create_for(result, stranger)
 
     assert not route.called
@@ -386,7 +386,7 @@ def test_create_for_rejects_local_result(client):
         results=[PredictionResultItem(target_id=TARGET_ID, score=10, label="safe")],
     )
 
-    with pytest.raises(GuardError, match="local engine"):
+    with pytest.raises(ElhioError, match="local engine"):
         client.shares.create_for(local, local.results[0])
 
     assert not route.called
@@ -403,7 +403,7 @@ def test_create_for_rejects_prediction_without_results(client):
     )
     item = PredictionResultItem(target_id=TARGET_ID, score=1, label="x")
 
-    with pytest.raises(GuardError, match="available: none"):
+    with pytest.raises(ElhioError, match="available: none"):
         client.shares.create_for(detail, item)
 
     assert not route.called
@@ -414,13 +414,13 @@ def test_create_for_rejects_prediction_without_results(client):
     [
         (
             409,
-            GuardConflictError,
+            ElhioConflictError,
             "Cannot create share for a prediction multiple times",
         ),
-        (404, GuardNotFoundError, "Prediction not found"),
-        (404, GuardNotFoundError, "Associated media file no longer exists"),
-        (400, GuardAPIError, "Invalid target"),
-        (400, GuardAPIError, "No media key associated with this target"),
+        (404, ElhioNotFoundError, "Prediction not found"),
+        (404, ElhioNotFoundError, "Associated media file no longer exists"),
+        (400, ElhioAPIError, "Invalid target"),
+        (400, ElhioAPIError, "No media key associated with this target"),
     ],
 )
 @respx.mock
@@ -445,14 +445,14 @@ def test_create_is_never_retried(monkeypatch):
     """
     Ensure share creation is not retried on server error to avoid duplicate conflicts.
     """
-    monkeypatch.setattr("guard_client.transport.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.transport.time.sleep", lambda _: None)
     route = respx.post(SHARES_URL).mock(
         return_value=httpx.Response(503, json={"detail": "unavailable"})
     )
 
-    retrying = GuardClient(api_key=API_KEY, base_url=BASE_URL, max_retries=3)
+    retrying = ElhioClient(api_key=API_KEY, base_url=BASE_URL, max_retries=3)
     try:
-        with pytest.raises(GuardServerError):
+        with pytest.raises(ElhioServerError):
             retrying.shares.create(prediction_id=PREDICTION_ID, target_id=TARGET_ID)
     finally:
         retrying.close()
@@ -530,10 +530,10 @@ async def test_async_create_for_rejects_foreign_item(async_client):
     before making a call.
     """
     route = respx.post(SHARES_URL).mock(return_value=httpx.Response(200))
-    result = cloud_result()
+    result = api_result()
     stranger = PredictionResultItem(target_id=uuid4(), score=1, label="Other")
 
-    with pytest.raises(GuardError, match="is not part of this prediction's results"):
+    with pytest.raises(ElhioError, match="is not part of this prediction's results"):
         await async_client.shares.create_for(result, stranger)
 
     assert not route.called

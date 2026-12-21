@@ -1,23 +1,23 @@
 <div align="center">
   <h1>
-    <img src="https://raw.githubusercontent.com/elhio/guard-python/main/docs/guard.svg" width="100" alt="Guard Logo"><br>
-    Guard
+    <img src="./docs/logo.svg" width="100" alt="Elhio Logo"><br>
+    Elhio Python Client
   </h1>
-  <p><em>A Python client for seamlessly integrating visual safety filters into your applications</em></p>
+  <p><em>A Python client that lets you integrate content moderation and AI-generated media detection into your applications via the Elhio API or locally</em></p>
   <p>
-    <a href="https://pypi.org/project/guard-client/"><img src="https://img.shields.io/pypi/v/guard-client.svg?label=Release" alt="Release"></a>
+    <a href="https://pypi.org/project/elhio/"><img src="https://img.shields.io/pypi/v/elhio.svg?label=Release" alt="Release"></a>
     <a href="https://opensource.org/licenses/Apache-2.0"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
-    <a href="https://github.com/elhio/guard-python/fork"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome"></a>  
+    <a href="https://github.com/elhio/elhio-python/fork"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome"></a>  
   </p>
 </div>
 
 ## Features
 
-**🛡️ Multi-Layered Content Moderation:** Automatically detects AI-generated, violent, and explicit content in images and 
-videos.
+**🛡️ Multi-Layered Content Moderation:** Elhio checks images and videos for AI-generated, violent, and explicit 
+content.
 
-**🔄️ Two Engines, One Result Shape:** Use the cloud API for maximum accuracy, or the optional on-device engine to build 
-and test locally without an API key. Both return the exact same strictly typed models.
+**🔄️ Two Engines, One Result Shape:** Let Elhio check your media through its API for maximum accuracy, or use the 
+optional on-device engine to build and test locally without an API key. Both return the exact same strictly typed models.
 
 **⚡ Sync & Async Support:** Natively supports both synchronous operations and `async/await` out of the box, making it 
 a perfect fit for high-performance frameworks like FastAPI.
@@ -27,31 +27,31 @@ runners, shares, and reactions. We also include token estimation, so you can pri
 
 ## Installation
 
-You can install the client in two ways, depending on whether you want to rely purely on the cloud API or include the 
+You can install the client in two ways, depending on whether you want to rely purely on the Elhio API or include the 
 local fallback engine.
 
-### Cloud-Only (Standard)
+### API Only (Standard)
 
-Installs the lightweight client. All media detection is routed to the Elhio Cloud API. This version is entirely Apache 
+Installs the lightweight client. Elhio checks all media through its API. This version is entirely Apache 
 2.0 licensed.
 
 ```bash
-pip install guard-client
+pip install elhio
 ```
 
-### Cloud + Local (Hybrid)
+### API + Local (Hybrid)
 
 Installs the client along with the `guard-local-detector` engine. This allows you to process local file paths directly 
 on your hardware with zero network latency.
 *Note: The local engine dependency is licensed under the AGPL-3.0.*
 
 ```bash
-pip install "guard-client[local]"
+pip install "elhio[local]"
 ```
 
 ## Quick Start
 
-The `analyze()` method runs the entire detection lifecycle for you. It creates a prediction, uploads the media, confirms 
+With the `analyze()` method, Elhio runs the entire check for you. It creates a prediction, uploads the media, confirms 
 the upload, polls until processing finishes, and returns the result.
 
 You will need an **API key** and a space to create the prediction in. You can create a new access token in the **Elhio 
@@ -60,9 +60,9 @@ ask the API for it. The `spaces.list()` method returns every space the key can s
 
 
 ```python
-from guard_client import GuardClient
+from elhio import ElhioClient
 
-with GuardClient(api_key="your_api_key_here") as client:
+with ElhioClient(api_key="your_api_key_here") as client:
     # 1. Get an available space
     space = client.spaces.list()[0]
 
@@ -81,8 +81,8 @@ with GuardClient(api_key="your_api_key_here") as client:
 Both values also resolve from the environment, so the common case needs no arguments at all:
 
 ```python
-# With GUARD_API_KEY and GUARD_SPACE_ID set (environment or .env)
-with GuardClient() as client:
+# With ELHIO_API_KEY and ELHIO_SPACE_ID set (environment or .env)
+with ElhioClient() as client:
     result = client.analyze("photo.jpg")
 ```
 
@@ -92,16 +92,16 @@ automatically from the filename or the file's magic bytes. You can pass `media_t
 ### Local Detection
 
 With the `[local]` extra installed, you can pass `engine="local"` to run entirely on-device. This requires no network 
-calls, no API key, and no space ID. Results use the exact same `DetectionResult` type as the cloud API, so the code 
+calls, no API key, and no space ID. Results use the exact same `DetectionResult` type as the Elhio API, so the code 
 reading them does not need to change.
 
 Local detection is **opt-in** and never automatic. The engine you get is the engine you explicitly ask for, regardless 
 of which extras happen to be installed.
 
 ```python
-from guard_client import GuardClient
+from elhio import ElhioClient
 
-with GuardClient(engine="local") as client:
+with ElhioClient(engine="local") as client:
     # 1. Analyze the media
     result = client.analyze("/local/path/to/video.mp4")
     
@@ -116,7 +116,7 @@ with GuardClient(engine="local") as client:
 
 Two fields easily tell the engines apart. The `result.prediction_id` is `None` because a local run creates nothing 
 server-side, meaning there is nothing to share or react to. The `result.detected` field carries the engine's own 
-per-category threshold verdict, which the cloud API does not report. Reading it means you are opting into extra detail, 
+per-category threshold verdict, which the Elhio API does not report. Reading it means you are opting into extra detail, 
 not into a different data shape.
 
 ## Development
@@ -136,16 +136,16 @@ uv run pytest
 uv build
 ```
 
-The [Contributing Guide](https://github.com/elhio/guard-python/blob/main/CONTRIBUTING.md) covers the rest: linting and 
+The [Contributing Guide](https://github.com/elhio/elhio-python/blob/main/CONTRIBUTING.md) covers the rest: linting and 
 type checking, the documentation build, working against the optional local engine and its shared contract suite, and 
 testing end-to-end against a live API.
 
 ## Contributing
 
 We welcome contributions! Please note that all contributors must sign our automated CLA. Read more in our 
-[Contributing Guide](https://github.com/elhio/guard-python/blob/main/CONTRIBUTING.md).
+[Contributing Guide](https://github.com/elhio/elhio-python/blob/main/CONTRIBUTING.md).
 
 ## License
 
 This repository and its corresponding PyPI package are licensed under the Apache v2.0 (Apache-2.0) - see the 
-[LICENSE](https://github.com/elhio/guard-python/blob/main/LICENSE) file for details.
+[LICENSE](https://github.com/elhio/elhio-python/blob/main/LICENSE) file for details.

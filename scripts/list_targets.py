@@ -4,7 +4,7 @@ Print the detection targets available to your API key along with their IDs.
 
 A target is one detection a space can run. The `spaces.create` function takes these IDs
 as `enabled_target_ids`, making this script useful for finding them. Only the
-`GUARD_API_KEY` is required. Everything else resolves through the standard client
+`ELHIO_API_KEY` is required. Everything else resolves through the standard client
 precedence using arguments, the environment, or a `.env` file.
 
 Names, descriptions, and reaction labels are rendered by the server in the request
@@ -24,7 +24,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from guard_client import GuardClient, GuardError
+from elhio import ElhioClient, ElhioError
 
 
 def parse_args() -> argparse.Namespace:
@@ -61,8 +61,8 @@ def main() -> int:
     }
 
     try:
-        # locale=None keeps the usual precedence: GUARD_LOCALE, then `.env`, then "en"
-        with GuardClient(locale=args.locale) as client:
+        # locale=None keeps the usual precedence: ELHIO_LOCALE, then `.env`, then "en"
+        with ElhioClient(locale=args.locale) as client:
             print(f"Targets on {client.base_url}\n")
 
             rows = []
@@ -85,7 +85,7 @@ def main() -> int:
 
             print(f"\n{len(rows)} target(s).")
             print("Pass the ids above as enabled_target_ids when creating a space.")
-    except GuardError as exc:
+    except ElhioError as exc:
         print(f"FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
 

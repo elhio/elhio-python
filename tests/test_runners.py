@@ -10,13 +10,13 @@ import httpx
 import pytest
 import respx
 
-from guard_client import (
-    GuardClient,
-    GuardConflictError,
-    GuardError,
-    GuardNotFoundError,
-    GuardPaymentRequiredError,
-    GuardServerError,
+from elhio import (
+    ElhioClient,
+    ElhioConflictError,
+    ElhioError,
+    ElhioNotFoundError,
+    ElhioPaymentRequiredError,
+    ElhioServerError,
     Runner,
     RunnerDeployment,
     RunnerOrder,
@@ -41,7 +41,7 @@ OTHER_ORG = "99999999-9999-9999-9999-999999999999"
 @pytest.fixture
 def org_client(isolate_env):
     """Provide a client preconfigured with a default organization ID."""
-    with GuardClient(
+    with ElhioClient(
         api_key=API_KEY, organization_id=ORG_ID, base_url=BASE_URL, max_retries=0
     ) as c:
         yield c
@@ -179,7 +179,7 @@ def test_missing_organization_id_raises_before_sending(client):
     """Ensure an error is raised locally if no organization ID is available anywhere."""
     route = respx.get(RUNNERS_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="GUARD_ORGANIZATION_ID"):
+    with pytest.raises(ElhioError, match="ELHIO_ORGANIZATION_ID"):
         client.runners.list()
 
     assert not route.called
@@ -190,12 +190,12 @@ def test_organization_id_from_dotenv(isolate_env):
     """Verify that the organization ID is successfully loaded from a .env file."""
     from pathlib import Path
 
-    Path(".env").write_text(f"GUARD_API_KEY=k\nGUARD_ORGANIZATION_ID={ORG_ID}\n")
+    Path(".env").write_text(f"ELHIO_API_KEY=k\nELHIO_ORGANIZATION_ID={ORG_ID}\n")
     route = respx.get(RUNNERS_URL).mock(
         return_value=httpx.Response(200, json=page_response([]))
     )
 
-    with GuardClient(base_url=BASE_URL) as c:
+    with ElhioClient(base_url=BASE_URL) as c:
         c.runners.list()
 
     assert params_of(route)["organization_id"] == str(ORG_ID)
@@ -209,7 +209,7 @@ def test_terminated_is_not_filterable(org_client):
     """
     route = respx.get(RUNNERS_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match=r"Invalid statuses='terminated'"):
+    with pytest.raises(ElhioError, match=r"Invalid statuses='terminated'"):
         org_client.runners.list(statuses=["terminated"])
 
     assert not route.called
@@ -223,7 +223,7 @@ def test_terminated_rejection_lists_the_filterable_values(org_client):
     """
     respx.get(RUNNERS_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError) as exc_info:
+    with pytest.raises(ElhioError) as exc_info:
         org_client.runners.list(statuses=[RunnerStatus.TERMINATED])
 
     message = str(exc_info.value)
@@ -250,7 +250,7 @@ def test_list_validates_before_sending(org_client, kwargs, message):
     """
     route = respx.get(RUNNERS_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match=message):
+    with pytest.raises(ElhioError, match=message):
         org_client.runners.list(**kwargs)
 
     assert not route.called
@@ -309,7 +309,7 @@ def test_create_rejects_unknown_deployment(org_client):
     """Verify an unknown deployment is refused before any request is sent."""
     with respx.mock(assert_all_called=False) as router:
         route = router.post(RUNNERS_URL)
-        with pytest.raises(GuardError, match="deployment"):
+        with pytest.raises(ElhioError, match="deployment"):
             org_client.runners.create(predictor_id=PREDICTOR_ID, deployment="cloud")
         assert not route.called
 
@@ -371,7 +371,7 @@ def test_create_rejects_non_bool_is_default(org_client, bad):
     """Verify that passing a non-boolean value to is_default raises an error."""
     route = respx.post(RUNNERS_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="Expected a boolean"):
+    with pytest.raises(ElhioError, match="Expected a boolean"):
         org_client.runners.create(predictor_id=PREDICTOR_ID, is_default=bad)
 
     assert not route.called
@@ -382,7 +382,7 @@ def test_create_without_organization_raises(client):
     """Ensure an error is raised if creation is attempted without an organization ID."""
     route = respx.post(RUNNERS_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="GUARD_ORGANIZATION_ID"):
+    with pytest.raises(ElhioError, match="ELHIO_ORGANIZATION_ID"):
         client.runners.create(predictor_id=PREDICTOR_ID)
 
     assert not route.called
@@ -391,15 +391,15 @@ def test_create_without_organization_raises(client):
 @pytest.mark.parametrize(
     ("status", "expected", "detail"),
     [
-        (402, GuardPaymentRequiredError, "Organization needs active subscription"),
-        (402, GuardPaymentRequiredError, "Organization has reached limit of 3 runners"),
+        (402, ElhioPaymentRequiredError, "Organization needs active subscription"),
+        (402, ElhioPaymentRequiredError, "Organization has reached limit of 3 runners"),
         (
             402,
-            GuardPaymentRequiredError,
+            ElhioPaymentRequiredError,
             "Organization's plan does not allow external runners",
         ),
-        (409, GuardConflictError, "A runner with this name already exists"),
-        (404, GuardNotFoundError, "Predictor not found"),
+        (409, ElhioConflictError, "A runner with this name already exists"),
+        (404, ElhioNotFoundError, "Predictor not found"),
     ],
 )
 @respx.mock
@@ -437,16 +437,16 @@ def test_delete_is_never_retried(monkeypatch):
     Ensure runner deletion requests are never retried to prevent triggering unintended
     actions.
     """
-    monkeypatch.setattr("guard_client.transport.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.transport.time.sleep", lambda _: None)
     route = respx.delete(f"{RUNNERS_URL}/{RUNNER_ID}").mock(
         return_value=httpx.Response(503, json={"detail": "unavailable"})
     )
 
-    retrying = GuardClient(
+    retrying = ElhioClient(
         api_key=API_KEY, organization_id=ORG_ID, base_url=BASE_URL, max_retries=3
     )
     try:
-        with pytest.raises(GuardServerError):
+        with pytest.raises(ElhioServerError):
             retrying.runners.delete(RUNNER_ID)
     finally:
         retrying.close()
@@ -457,16 +457,16 @@ def test_delete_is_never_retried(monkeypatch):
 @respx.mock
 def test_delete_not_retried_on_connection_error(monkeypatch):
     """Ensure deletion requests are not retried even on connection errors."""
-    monkeypatch.setattr("guard_client.transport.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.transport.time.sleep", lambda _: None)
     route = respx.delete(f"{RUNNERS_URL}/{RUNNER_ID}").mock(
         side_effect=httpx.ConnectError("dropped")
     )
 
-    retrying = GuardClient(
+    retrying = ElhioClient(
         api_key=API_KEY, organization_id=ORG_ID, base_url=BASE_URL, max_retries=3
     )
     try:
-        with pytest.raises(GuardError):
+        with pytest.raises(ElhioError):
             retrying.runners.delete(RUNNER_ID)
     finally:
         retrying.close()
@@ -476,12 +476,12 @@ def test_delete_not_retried_on_connection_error(monkeypatch):
 
 @respx.mock
 def test_delete_maps_not_found(org_client):
-    """Verify that a 404 response on deletion maps to a GuardNotFoundError."""
+    """Verify that a 404 response on deletion maps to a ElhioNotFoundError."""
     respx.delete(f"{RUNNERS_URL}/{RUNNER_ID}").mock(
         return_value=httpx.Response(404, json={"detail": "Runner not found"})
     )
 
-    with pytest.raises(GuardNotFoundError, match="Runner not found"):
+    with pytest.raises(ElhioNotFoundError, match="Runner not found"):
         org_client.runners.delete(RUNNER_ID)
 
 
@@ -509,9 +509,9 @@ def test_iter_all_walks_pages(org_client):
 @pytest.fixture
 async def async_org_client(isolate_env):
     """Provide an async client preconfigured with a default organization ID."""
-    from guard_client import AsyncGuardClient
+    from elhio import AsyncElhioClient
 
-    async with AsyncGuardClient(
+    async with AsyncElhioClient(
         api_key=API_KEY, organization_id=ORG_ID, base_url=BASE_URL, max_retries=0
     ) as c:
         yield c

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any, AsyncIterator, Dict, Iterator, Optional, Sequence, Union
 
-from .exceptions import GuardError
+from .exceptions import ElhioError
 from .filters import (
     MAX_LIMIT,
     IdLike,
@@ -88,7 +88,7 @@ class _SharesBase:
             The query dict with every unset filter omitted.
 
         Raises:
-            GuardError: If a filter value is invalid.
+            ElhioError: If a filter value is invalid.
         """
         validate_pagination(skip, limit)
 
@@ -122,7 +122,7 @@ class _SharesBase:
                 seven days applies.
 
         Raises:
-            GuardError: If `expires_in` is not an integer or falls outside 1-7.
+            ElhioError: If `expires_in` is not an integer or falls outside 1-7.
         """
         payload: Dict[str, Any] = {
             "prediction_id": str(prediction_id),
@@ -131,12 +131,12 @@ class _SharesBase:
         if expires_in is not None:
             # bool subclasses int, so True would otherwise pass as 1 day
             if isinstance(expires_in, bool) or not isinstance(expires_in, int):
-                raise GuardError(
+                raise ElhioError(
                     f"Invalid expires_in={expires_in!r}. Expected an integer number "
                     f"of days"
                 )
             if not MIN_EXPIRES_IN <= expires_in <= MAX_EXPIRES_IN:
-                raise GuardError(
+                raise ElhioError(
                     f"Invalid expires_in={expires_in}. Expected between "
                     f"{MIN_EXPIRES_IN} and {MAX_EXPIRES_IN} days"
                 )
@@ -159,14 +159,14 @@ class _SharesBase:
             The prediction id behind the result.
 
         Raises:
-            GuardError: If the source came from the local engine, meaning no prediction
+            ElhioError: If the source came from the local engine, meaning no prediction
                 exists on the server, or if the item belongs to a different prediction.
         """
         prediction_id = prediction_id_of(source)
         if prediction_id is None:
-            raise GuardError(
+            raise ElhioError(
                 "This result came from the local engine, so no prediction exists on "
-                "the server to share. Shares apply to cloud results only."
+                "the server to share. Shares apply to API results only."
             )
 
         known = result_items_of(source)
@@ -174,7 +174,7 @@ class _SharesBase:
             available = (
                 ", ".join(str(existing.target_id) for existing in known) or "none"
             )
-            raise GuardError(
+            raise ElhioError(
                 f"target_id {item.target_id} is not part of this prediction's results "
                 f"(available: {available}). Only a completed prediction can be shared."
             )
@@ -298,7 +298,7 @@ class Shares(_SharesBase):
             The requested `Share`.
 
         Raises:
-            GuardNotFoundError: If the share is unknown, expired beyond visibility, or
+            ElhioNotFoundError: If the share is unknown, expired beyond visibility, or
                 not yours.
         """
         data = self._transport.request("GET", f"{_BASE}/{share_id}")
@@ -325,11 +325,11 @@ class Shares(_SharesBase):
             The created `Share` carrying `share_url`.
 
         Raises:
-            GuardError: If `expires_in` is out of range. Raised before any request.
-            GuardNotFoundError: If the prediction is unknown, not yours, or its media is
+            ElhioError: If `expires_in` is out of range. Raised before any request.
+            ElhioNotFoundError: If the prediction is unknown, not yours, or its media is
                 gone.
-            GuardConflictError: If this prediction has already been shared.
-            GuardAPIError: 400 error if the target is not in the prediction results,
+            ElhioConflictError: If this prediction has already been shared.
+            ElhioAPIError: 400 error if the target is not in the prediction results,
                 or if the target has no associated media.
 
         Examples:
@@ -360,7 +360,7 @@ class Shares(_SharesBase):
         Share using the objects you already hold.
 
         Args:
-            source: Either a `DetectionResult` from `GuardClient.analyze` or an
+            source: Either a `DetectionResult` from `ElhioClient.analyze` or an
                 `PredictionDetail` from `predictions.get()`.
             item: The `PredictionResultItem` being shared.
             expires_in: Lifetime in days, 1-7. Omitting it means the server default of 7
@@ -370,7 +370,7 @@ class Shares(_SharesBase):
             The created `Share` carrying `share_url`.
 
         Raises:
-            GuardError: If the source is a local result or the item is not one of its
+            ElhioError: If the source is a local result or the item is not one of its
                 results. Both checks happen before any request is sent.
         """
         prediction_id = self._resolve_source(source, item)
@@ -488,7 +488,7 @@ class AsyncShares(_SharesBase):
             The requested `Share`.
 
         Raises:
-            GuardNotFoundError: If the share is unknown or not yours.
+            ElhioNotFoundError: If the share is unknown or not yours.
         """
         data = await self._transport.request("GET", f"{_BASE}/{share_id}")
         return Share.model_validate(data)
@@ -515,9 +515,9 @@ class AsyncShares(_SharesBase):
                 details.
 
         Raises:
-            GuardError: If `expires_in` is out of range.
-            GuardConflictError: If this prediction has already been shared.
-            GuardNotFoundError: If the prediction is unknown, not yours, or its media is
+            ElhioError: If `expires_in` is out of range.
+            ElhioConflictError: If this prediction has already been shared.
+            ElhioNotFoundError: If the prediction is unknown, not yours, or its media is
                 gone.
         """
         payload = self._create_payload(
@@ -538,7 +538,7 @@ class AsyncShares(_SharesBase):
         Share using the objects you already hold.
 
         Args:
-            source: Either a `DetectionResult` from `GuardClient.analyze` or an
+            source: Either a `DetectionResult` from `ElhioClient.analyze` or an
                 `PredictionDetail` from `predictions.get()`.
             item: The `PredictionResultItem` being shared.
             expires_in: Lifetime in days, 1-7. Omitting it means the server default of 7
@@ -548,7 +548,7 @@ class AsyncShares(_SharesBase):
             The created `Share`. Review `Shares.create_for` for more details.
 
         Raises:
-            GuardError: If the source is a local result or the item is not one of its
+            ElhioError: If the source is a local result or the item is not one of its
                 results. Both checks happen before any request is sent.
         """
         prediction_id = self._resolve_source(source, item)

@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-from guard_client import (
-    GuardError,
+from elhio import (
+    ElhioError,
     TokenEstimate,
     estimate_tokens,
     frames_for,
@@ -32,8 +32,8 @@ def test_frames_round_up(duration, expected):
 
 
 def test_negative_duration_raises():
-    """Ensure that passing a negative duration raises a GuardError."""
-    with pytest.raises(GuardError, match="Expected 0 or greater"):
+    """Ensure that passing a negative duration raises a ElhioError."""
+    with pytest.raises(ElhioError, match="Expected 0 or greater"):
         frames_for(-1.0)
 
 
@@ -81,16 +81,16 @@ def test_dci_4k_raises():
     """Ensure that DCI 4K resolution raises an error while standard UHD is accepted."""
     assert tier_for(3840, 2160) == (3, 4)
 
-    with pytest.raises(GuardError, match="exceeds the largest tier"):
+    with pytest.raises(ElhioError, match="exceeds the largest tier"):
         tier_for(4096, 2160)
 
 
 def test_above_top_tier_raises():
     """
     Ensure that resolutions exceeding the maximum long-side threshold raise a
-    GuardError.
+    ElhioError.
     """
-    with pytest.raises(GuardError, match=r"long side \(3841\)"):
+    with pytest.raises(ElhioError, match=r"long side \(3841\)"):
         tier_for(3841, 100)
 
 
@@ -105,8 +105,8 @@ def test_above_top_tier_raises():
     ],
 )
 def test_non_positive_dimensions_raise(width, height):
-    """Verify that zero or negative dimensions raise a GuardError."""
-    with pytest.raises(GuardError, match="must be positive"):
+    """Verify that zero or negative dimensions raise a ElhioError."""
+    with pytest.raises(ElhioError, match="must be positive"):
         tier_for(width, height)
 
 
@@ -164,9 +164,9 @@ def test_str_is_readable():
     ],
 )
 def test_out_of_range_inputs_raise(kwargs, message):
-    """Verify that non-positive frame or multiplier inputs raise a GuardError."""
+    """Verify that non-positive frame or multiplier inputs raise a ElhioError."""
     base = {"frames": 1, "width": 800, "height": 600, "multiplier": 1}
     base.update(kwargs)
 
-    with pytest.raises(GuardError, match=message):
+    with pytest.raises(ElhioError, match=message):
         estimate_tokens(**base)

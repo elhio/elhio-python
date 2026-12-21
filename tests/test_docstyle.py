@@ -14,7 +14,7 @@ import pathlib
 
 import pytest
 
-SRC = pathlib.Path(__file__).resolve().parent.parent / "src" / "guard_client"
+SRC = pathlib.Path(__file__).resolve().parent.parent / "src" / "elhio"
 Definition = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
 

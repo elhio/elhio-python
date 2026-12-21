@@ -93,7 +93,7 @@ jobs:
       - name: Import the built wheel in a clean environment
         run: |
           uv run --no-project --isolated --with dist/*.whl \
-            python -c "import guard_client; print(guard_client.__version__)"
+            python -c "import elhio; print(elhio.__version__)"
       - name: Upload distributions
         uses: actions/upload-artifact@v7
         with:
