@@ -45,7 +45,7 @@ BROWSER_RENDERABLE = frozenset(
 #: Video media types used to determine inline display behavior.
 _VIDEO_TYPES = frozenset({MediaType.MP4, MediaType.WEBM, MediaType.QUICKTIME})
 
-#: Extensions to fall back on when a media type has no `mimetypes` entry.
+#: The extension each media type is written and opened under.
 _EXTENSIONS = {
     MediaType.JPEG: ".jpg",
     MediaType.PNG: ".png",
@@ -157,8 +157,14 @@ def load_media(
 
     if isinstance(source, str) and _is_url(source):
         data = _fetch(source)
-        filename = filename or Path(source.split("?", 1)[0]).name or None
-        return resolve_media(data, media_type=media_type, filename=filename)
+        if filename is not None:
+            return resolve_media(data, media_type=media_type, filename=filename)
+        # Whoever serves a link chooses its name, so only the stem is kept. The type is
+        # read from the bytes and the extension follows it. A link cannot have a file
+        # written or opened under an extension of its own choosing this way.
+        data, resolved_type, _ = resolve_media(data, media_type=media_type)
+        stem = Path(source.split("?", 1)[0]).stem or "media"
+        return data, resolved_type, stem + _EXTENSIONS[resolved_type]
 
     return resolve_media(source, media_type=media_type, filename=filename)
 
@@ -194,7 +200,7 @@ def _open_in_viewer(data: bytes, media_type: MediaType, filename: str) -> Path:
     `elhio-media-` directory so it is obvious what to purge.
     """
     directory = Path(tempfile.mkdtemp(prefix="elhio-media-"))
-    suffix = Path(filename).suffix or _EXTENSIONS.get(media_type, "")
+    suffix = _EXTENSIONS.get(media_type) or Path(filename).suffix
     path = directory / (Path(filename).stem or "media")
     path = path.with_suffix(suffix)
     path.write_bytes(data)

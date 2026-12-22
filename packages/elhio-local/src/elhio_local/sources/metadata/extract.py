@@ -21,6 +21,7 @@ from typing import Any, Dict, Mapping, Optional
 from PIL import ExifTags, Image, ImageFile, IptcImagePlugin
 
 from ...targets import VIDEO_MEDIA_TYPES
+from ..images import open_image
 
 __all__ = ["RawImageMetadata", "extract_image_metadata"]
 
@@ -91,7 +92,7 @@ def _read_segments(data: bytes) -> RawImageMetadata:
     """
     metadata: RawImageMetadata = {}
 
-    with Image.open(io.BytesIO(data)) as image:
+    with open_image(data) as image:
         image.load()
 
         _put(metadata, "ifd0", _read_ifd0(image))

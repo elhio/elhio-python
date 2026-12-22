@@ -23,6 +23,7 @@ from .filters import (
     add_sort,
     add_statuses,
     id_list,
+    path_segment,
     validate_pagination,
 )
 from .models import (
@@ -316,7 +317,7 @@ class Runners(_RunnersBase):
             ElhioNotFoundError: If the runner is unknown or you are not a
                 member of its organization. The API does not distinguish the two.
         """
-        data = self._transport.request("GET", f"{_BASE}/{runner_id}")
+        data = self._transport.request("GET", f"{_BASE}/{path_segment(runner_id)}")
         return Runner.model_validate(data)
 
     def create(
@@ -390,7 +391,9 @@ class Runners(_RunnersBase):
         """
         # never retried: a replay after a dropped connection would report a confusing
         # 404 for a delete that actually succeeded, or re-trigger a live teardown
-        self._transport.request("DELETE", f"{_BASE}/{runner_id}", retry=False)
+        self._transport.request(
+            "DELETE", f"{_BASE}/{path_segment(runner_id)}", retry=False
+        )
 
 
 class AsyncRunners(_RunnersBase):
@@ -518,7 +521,9 @@ class AsyncRunners(_RunnersBase):
             ElhioNotFoundError: If the runner is unknown or you are not a member of its
                 organization.
         """
-        data = await self._transport.request("GET", f"{_BASE}/{runner_id}")
+        data = await self._transport.request(
+            "GET", f"{_BASE}/{path_segment(runner_id)}"
+        )
         return Runner.model_validate(data)
 
     async def create(
@@ -581,4 +586,6 @@ class AsyncRunners(_RunnersBase):
                 details.
         """
         # never retried: see the note on Runners.delete
-        await self._transport.request("DELETE", f"{_BASE}/{runner_id}", retry=False)
+        await self._transport.request(
+            "DELETE", f"{_BASE}/{path_segment(runner_id)}", retry=False
+        )

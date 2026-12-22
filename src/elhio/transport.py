@@ -69,7 +69,7 @@ class TransportConfig:
         headers: Extra headers merged into every request.
     """
 
-    api_key: Optional[str] = None
+    api_key: Optional[str] = field(default=None, repr=False)
     base_url: str = DEFAULT_BASE_URL
     locale: str = "en"
     timeout: float = 30.0
@@ -78,12 +78,25 @@ class TransportConfig:
 
     def __post_init__(self) -> None:
         """
-        Normalize the base URL.
+        Normalize the base URL and the API key.
 
         This strips any trailing slash so joining a path onto it cannot produce a double
-        slash that the server would treat as a different route.
+        slash that the server would treat as a different route. The key loses the
+        whitespace a secret file or a shell substitution leaves around it.
+
+        Raises:
+            ElhioError: If the API key still holds whitespace or control characters. The
+                HTTP layer would refuse it as a header and quote the whole key in its
+                own error, so it is refused here without being shown.
         """
         self.base_url = self.base_url.rstrip("/")
+        if self.api_key is not None:
+            self.api_key = self.api_key.strip()
+            if not self.api_key.isprintable() or " " in self.api_key:
+                raise ElhioError(
+                    "The API key contains whitespace or control characters, so it "
+                    "cannot be sent. Check where it is read from: it is not shown here."
+                )
 
 
 def _extract_detail(response: httpx.Response) -> Tuple[str, Any]:

@@ -16,15 +16,20 @@ jobs:
   validate:
     uses: ./.github/workflows/validate.yml
 
-  build:
+  check:
     needs: validate
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Refuse a tag that is not on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - name: Set up uv
         uses: astral-sh/setup-uv@v9.0.0
         with:
+          version: '0.13.3'
           python-version: '3.12'
       - name: Check the release tag matches both packages and the pin between them
         env:
@@ -55,17 +60,9 @@ jobs:
               sys.exit(1)
           print(f"Releasing elhio and elhio-local {tag}")
           EOF
-      - name: Build both packages
-        run: uv build --all-packages
-      - name: Upload distributions
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-dist
-          path: dist/
-          retention-days: 7
 
   publish-elhio-local:
-    needs: build
+    needs: check
     runs-on: ubuntu-latest
     environment:
       name: pypi-elhio-local
@@ -76,7 +73,7 @@ jobs:
       - name: Download distributions
         uses: actions/download-artifact@v8
         with:
-          name: release-dist
+          name: dist-${{ github.sha }}
           path: all
       - name: Select the elhio-local distributions
         run: |
@@ -102,7 +99,7 @@ jobs:
       - name: Download distributions
         uses: actions/download-artifact@v8
         with:
-          name: release-dist
+          name: dist-${{ github.sha }}
           path: all
       - name: Select the elhio distributions
         run: |
@@ -117,7 +114,7 @@ jobs:
           packages-dir: dist/
 
   attach-assets:
-    needs: build
+    needs: check
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -125,7 +122,7 @@ jobs:
       - name: Download distributions
         uses: actions/download-artifact@v8
         with:
-          name: release-dist
+          name: dist-${{ github.sha }}
           path: dist
 
       - name: Upload assets to release
@@ -146,6 +143,7 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v9.0.0
         with:
+          version: '0.13.3'
           python-version: '3.12'
       - name: Install the docs group
         run: uv sync --locked --group docs

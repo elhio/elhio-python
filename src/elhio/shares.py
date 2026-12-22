@@ -20,6 +20,7 @@ from .filters import (
     add_ids,
     add_sort,
     add_statuses,
+    path_segment,
     validate_pagination,
 )
 from .models import (
@@ -287,7 +288,7 @@ class Shares(_SharesBase):
             ElhioNotFoundError: If the share is unknown, expired beyond visibility, or
                 not yours.
         """
-        data = self._transport.request("GET", f"{_BASE}/{share_id}")
+        data = self._transport.request("GET", f"{_BASE}/{path_segment(share_id)}")
         return Share.model_validate(data)
 
     def create(
@@ -476,7 +477,7 @@ class AsyncShares(_SharesBase):
         Raises:
             ElhioNotFoundError: If the share is unknown or not yours.
         """
-        data = await self._transport.request("GET", f"{_BASE}/{share_id}")
+        data = await self._transport.request("GET", f"{_BASE}/{path_segment(share_id)}")
         return Share.model_validate(data)
 
     async def create(

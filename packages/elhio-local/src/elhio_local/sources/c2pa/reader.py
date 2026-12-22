@@ -23,6 +23,10 @@ __all__ = ["read_manifest_chain"]
 
 _LOGGER = logging.getLogger(__name__)
 
+#: A manifest is only ever read out of the bytes at hand. Left to its defaults, the
+#: reader would fetch one from a URL that the file itself names.
+_READER_SETTINGS = {"verify": {"remote_manifest_fetch": False}}
+
 
 def read_manifest_chain(data: bytes, media_type: str) -> List[Manifest]:
     """
@@ -50,7 +54,8 @@ def read_manifest_chain(data: bytes, media_type: str) -> List[Manifest]:
         return []
 
     try:
-        with c2pa.Reader(media_type, io.BytesIO(data)) as reader:
+        context = c2pa.Context(c2pa.Settings.from_dict(_READER_SETTINGS))
+        with c2pa.Reader(media_type, io.BytesIO(data), context=context) as reader:
             store = json.loads(reader.json())
     except Exception as exc:
         # ManifestNotFound is the common case for ordinary media and is not worth a

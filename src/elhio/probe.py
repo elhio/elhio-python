@@ -573,24 +573,30 @@ def probe_media(
     dimensions: Optional[Tuple[int, int]] = None
     duration = 0.0
 
-    if resolved_type is MediaType.PNG:
-        dimensions = _png(head)
-    elif resolved_type is MediaType.JPEG:
-        dimensions = _jpeg(head)
-    elif resolved_type is MediaType.GIF:
-        dimensions = _gif(head)
-    elif resolved_type is MediaType.WEBP:
-        dimensions = _webp(head)
-    elif resolved_type is MediaType.WEBM:
-        parsed = _webm(head)
-        if parsed:
-            dimensions = (parsed[0], parsed[1])
-            duration = parsed[2]
-    elif resolved_type in _ISO_BMFF_TYPES:
-        # Walked over the whole file: `moov` sits behind the media data unless the file
-        # was written for streaming, and only a walk from the first box finds it there
-        dimensions = _iso_dimensions(data)
-        duration = _iso_duration(data)
+    try:
+        if resolved_type is MediaType.PNG:
+            dimensions = _png(head)
+        elif resolved_type is MediaType.JPEG:
+            dimensions = _jpeg(head)
+        elif resolved_type is MediaType.GIF:
+            dimensions = _gif(head)
+        elif resolved_type is MediaType.WEBP:
+            dimensions = _webp(head)
+        elif resolved_type is MediaType.WEBM:
+            parsed = _webm(head)
+            if parsed:
+                dimensions = (parsed[0], parsed[1])
+                duration = parsed[2]
+        elif resolved_type in _ISO_BMFF_TYPES:
+            # Walked over the whole file: `moov` sits behind the media data unless the
+            # file was written for streaming, and only a walk from the first box finds
+            # it there
+            dimensions = _iso_dimensions(data)
+            duration = _iso_duration(data)
+    except (struct.error, IndexError, OverflowError, ValueError) as exc:
+        # a crafted header: a size that points past the buffer, or a number too
+        # large to hold
+        raise _fail(name, f"malformed {resolved_type.value} header") from exc
 
     if dimensions is None:
         raise _fail(name, f"unrecognised {resolved_type.value} header")

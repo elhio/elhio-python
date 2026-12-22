@@ -55,7 +55,8 @@ Issues = "https://github.com/elhio/elhio-python/issues"
 Changelog = "https://github.com/elhio/elhio-python/releases"
 
 [build-system]
-requires = ["hatchling"]
+# pinned, since the lockfile does not cover what builds the package
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]

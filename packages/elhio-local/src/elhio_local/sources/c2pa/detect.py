@@ -4,6 +4,7 @@ Runs every provenance detector across a manifest chain.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Iterable
 
 from ...detection import AI_GENERATED, CategoryResult, bucket_matches_by_category
@@ -11,6 +12,10 @@ from .detectors import AI_SIGNAL_DETECTORS
 from .manifest_actions import Manifest
 
 __all__ = ["detect_ai_generation"]
+
+#: The longest evidence string passed on. Evidence quotes text from the manifest, which
+#: its author is free to make as long as they like.
+_MAX_EVIDENCE_LENGTH = 200
 
 
 def detect_ai_generation(manifests: Iterable[Manifest]) -> CategoryResult:
@@ -31,7 +36,13 @@ def detect_ai_generation(manifests: Iterable[Manifest]) -> CategoryResult:
         with the highest first.
     """
     matches = [
-        match
+        replace(
+            match,
+            # the quoted text is the manifest author's: kept to one bounded line
+            evidence="".join(filter(str.isprintable, match.evidence))[
+                :_MAX_EVIDENCE_LENGTH
+            ],
+        )
         for manifest in manifests
         for detect in AI_SIGNAL_DETECTORS
         if (match := detect(manifest)) is not None

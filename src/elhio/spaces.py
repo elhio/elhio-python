@@ -22,6 +22,7 @@ from .filters import (
     add_sort,
     add_statuses,
     id_list,
+    path_segment,
     reject_conflicting_owners,
     require_exactly_one_owner,
     validate_length,
@@ -455,7 +456,7 @@ class Spaces(_SpacesBase):
         Raises:
             ElhioNotFoundError: If the space is unknown or you cannot see it.
         """
-        data = self._transport.request("GET", f"{_BASE}/{space_id}")
+        data = self._transport.request("GET", f"{_BASE}/{path_segment(space_id)}")
         return SpaceDetail.model_validate(data)
 
     def iter_all(
@@ -673,7 +674,7 @@ class AsyncSpaces(_SpacesBase):
         Raises:
             ElhioNotFoundError: If the space is unknown or you cannot see it.
         """
-        data = await self._transport.request("GET", f"{_BASE}/{space_id}")
+        data = await self._transport.request("GET", f"{_BASE}/{path_segment(space_id)}")
         return SpaceDetail.model_validate(data)
 
     async def iter_all(

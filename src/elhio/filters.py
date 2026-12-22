@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Collection, Dict, List, Optional, Sequence, Type, TypeVar, Union
+from urllib.parse import quote
 from uuid import UUID
 
 from .exceptions import ElhioError
@@ -55,6 +56,22 @@ DateLike = Union[datetime, date, str]
 
 #: A type variable for enum validation.
 E = TypeVar("E", bound=Enum)
+
+
+def path_segment(value: IdLike) -> str:
+    """
+    Encode an id for use as one segment of a request path.
+
+    An id is caller input, and often input of the caller's own users. Left as it is,
+    one such as `../spaces/x` would address another endpoint than the method called.
+
+    Args:
+        value: The id to place in the path.
+
+    Returns:
+        The id with every character that carries meaning in a URL percent-encoded.
+    """
+    return quote(str(value), safe="").replace(".", "%2E")
 
 
 def validate_pagination(skip: int, limit: int) -> None:

@@ -26,6 +26,11 @@ __all__ = [
 #: nested structure from running away.
 _MAX_DEPTH = 4
 
+#: The most text of one segment that is searched. What generators write is far shorter,
+#: while a few kilobytes of compressed text can unpack to many megabytes that would
+#: keep the search busy for seconds.
+_MAX_SEARCHED_CHARACTERS = 1_000_000
+
 
 def flatten_to_searchable_text(value: Any, depth: int = 0) -> str:
     """
@@ -78,7 +83,7 @@ def find_matching_term(segment: Any, terms: Iterable[str]) -> Optional[str]:
     """
     if not segment:
         return None
-    haystack = flatten_to_searchable_text(segment).lower()
+    haystack = flatten_to_searchable_text(segment)[:_MAX_SEARCHED_CHARACTERS].lower()
     return next((term for term in terms if contains_term(haystack, term.lower())), None)
 
 

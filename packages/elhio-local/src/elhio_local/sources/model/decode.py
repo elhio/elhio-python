@@ -20,6 +20,7 @@ from PIL import Image, ImageOps
 
 from ...exceptions import ElhioLocalError, MediaDecodeError
 from ...targets import IMAGE_MEDIA_TYPES, VIDEO_MEDIA_TYPES, unsupported_media
+from ..images import open_image
 
 __all__ = ["load_frames"]
 
@@ -27,6 +28,14 @@ __all__ = ["load_frames"]
 # whose container reports no duration. The cap keeps a long or malformed stream from
 # turning one call into an unbounded decode.
 _MAX_SEQUENTIAL_FRAMES = 900
+
+# The most pixels a video frame may have to be decoded, which is the largest frame the
+# Elhio API accepts as well. Several frames and the buffers of the decoder are held at
+# once, so a clip of a few kilobytes that declares larger frames would cost gigabytes.
+_MAX_FRAME_PIXELS = 4096 * 4096
+
+# The four bytes every Matroska and WebM file starts with.
+_EBML_MAGIC = b"\x1a\x45\xdf\xa3"
 
 # Samples closer together than this are reached by decoding on from the previous one.
 # Keyframes are rarely farther apart, so a seek would mostly land behind the frame the
@@ -78,11 +87,13 @@ def _load_image(data: bytes) -> Image.Image:
         MediaDecodeError: If the bytes do not represent a decodable image.
     """
     try:
-        image = Image.open(io.BytesIO(data))
+        image = open_image(data)
         image.load()
         # The browser decodes through `createImageBitmap`, which honours EXIF
         # orientation by default. Skipping this would score phone photos sideways.
         rotated = ImageOps.exif_transpose(image)
+    except ElhioLocalError:
+        raise
     except Exception as exc:
         raise MediaDecodeError(f"Could not decode the image ({exc}).") from exc
 
@@ -115,11 +126,17 @@ def _load_video_frames(data: bytes, *, max_frames: int) -> List[Image.Image]:
     if max_frames < 1:
         raise ValueError("max_frames must be at least 1")
 
+    # The demuxer is named rather than probed for. Left to probe, ffmpeg accepts any of
+    # the hundreds of formats it knows, among them playlists and session descriptions
+    # that open local files and sockets.
+    demuxer = "matroska" if data.startswith(_EBML_MAGIC) else "mov"
+
     try:
-        with av.open(io.BytesIO(data)) as container:
+        with av.open(io.BytesIO(data), format=demuxer) as container:
             stream = next(iter(container.streams.video), None)
             if stream is None:
                 raise MediaDecodeError("The file carries no video stream.")
+            _check_frame_size(stream.codec_context.width, stream.codec_context.height)
             # Let ffmpeg parallelise decoding; frame extraction is the slow half.
             stream.thread_type = "AUTO"
 
@@ -189,7 +206,7 @@ def _seek_frames(container: Any, stream: Any, max_frames: int) -> List[Image.Ima
         if frame is None:
             break
         reached = frame.pts
-        frames.append(_to_rgb(frame.to_image()))
+        frames.append(_frame_image(frame))
 
     return frames
 
@@ -240,7 +257,7 @@ def _walk_frames(container: Any, stream: Any, max_frames: int) -> List[Image.Ima
             break
         if index % stride:
             continue
-        kept.append(_to_rgb(frame.to_image()))
+        kept.append(_frame_image(frame))
         if len(kept) > max_frames:
             kept = kept[::2]
             stride *= 2
@@ -267,6 +284,42 @@ def _stream_duration(stream: Any, container: Any) -> Optional[int]:
         # `container.duration` is in microseconds regardless of the stream's time base
         return int(container.duration / 1_000_000 / stream.time_base)
     return None
+
+
+def _check_frame_size(width: int, height: int) -> None:
+    """
+    Refuse a video frame that is larger than the engine decodes.
+
+    Args:
+        width: The width of the frame in pixels.
+        height: The height of the frame in pixels.
+
+    Raises:
+        MediaDecodeError: If the frame has more than `_MAX_FRAME_PIXELS` pixels.
+    """
+    if width * height > _MAX_FRAME_PIXELS:
+        raise MediaDecodeError(
+            f"The video is {width}x{height}, which is more than the 4096x4096 pixels "
+            f"per frame the local engine decodes."
+        )
+
+
+def _frame_image(frame: Any) -> Image.Image:
+    """
+    Turn a decoded video frame into the image that is scored.
+
+    Args:
+        frame: The decoded PyAV frame.
+
+    Returns:
+        The frame as an RGB image.
+
+    Raises:
+        MediaDecodeError: If the frame is larger than the engine decodes. The size is
+            checked again here because a stream may change it after its header.
+    """
+    _check_frame_size(frame.width, frame.height)
+    return _to_rgb(frame.to_image())
 
 
 def _to_rgb(image: Image.Image) -> Image.Image:

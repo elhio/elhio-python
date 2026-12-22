@@ -22,6 +22,7 @@ from .filters import (
     add_ids,
     add_sort,
     add_statuses,
+    path_segment,
     reject_too_old,
     validate_pagination,
 )
@@ -363,7 +364,9 @@ class Predictions(_PredictionsBase):
         Raises:
             ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
-        data = self._transport.request("POST", f"{_BASE}/{prediction_id}/confirm")
+        data = self._transport.request(
+            "POST", f"{_BASE}/{path_segment(prediction_id)}/confirm"
+        )
         return Prediction.model_validate(data)
 
     def get_status(self, prediction_id: IdLike) -> PredictionStatusResponse:
@@ -382,7 +385,9 @@ class Predictions(_PredictionsBase):
         Raises:
             ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
-        data = self._transport.request("GET", f"{_BASE}/{prediction_id}/status")
+        data = self._transport.request(
+            "GET", f"{_BASE}/{path_segment(prediction_id)}/status"
+        )
         return PredictionStatusResponse.model_validate(data)
 
     def get(self, prediction_id: IdLike) -> PredictionDetail:
@@ -399,7 +404,7 @@ class Predictions(_PredictionsBase):
         Raises:
             ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
-        data = self._transport.request("GET", f"{_BASE}/{prediction_id}")
+        data = self._transport.request("GET", f"{_BASE}/{path_segment(prediction_id)}")
         return PredictionDetail.model_validate(data)
 
     def list(
@@ -669,7 +674,9 @@ class AsyncPredictions(_PredictionsBase):
         Raises:
             ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
-        data = await self._transport.request("POST", f"{_BASE}/{prediction_id}/confirm")
+        data = await self._transport.request(
+            "POST", f"{_BASE}/{path_segment(prediction_id)}/confirm"
+        )
         return Prediction.model_validate(data)
 
     async def get_status(self, prediction_id: IdLike) -> PredictionStatusResponse:
@@ -688,7 +695,9 @@ class AsyncPredictions(_PredictionsBase):
         Raises:
             ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
-        data = await self._transport.request("GET", f"{_BASE}/{prediction_id}/status")
+        data = await self._transport.request(
+            "GET", f"{_BASE}/{path_segment(prediction_id)}/status"
+        )
         return PredictionStatusResponse.model_validate(data)
 
     async def get(self, prediction_id: IdLike) -> PredictionDetail:
@@ -705,7 +714,9 @@ class AsyncPredictions(_PredictionsBase):
         Raises:
             ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
-        data = await self._transport.request("GET", f"{_BASE}/{prediction_id}")
+        data = await self._transport.request(
+            "GET", f"{_BASE}/{path_segment(prediction_id)}"
+        )
         return PredictionDetail.model_validate(data)
 
     async def list(
