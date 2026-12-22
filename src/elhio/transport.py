@@ -8,6 +8,7 @@ configuration and all non-I/O logic via `_TransportBase`.
 from __future__ import annotations
 
 import asyncio
+import io
 import random
 import time
 from dataclasses import dataclass, field
@@ -437,7 +438,8 @@ class SyncTransport(_TransportBase):
             response = self._client.post(
                 url,
                 data=dict(fields),
-                files={"file": (filename, data)},
+                # a file object is sent in chunks, where bytes would go out as one piece
+                files={"file": (filename, io.BytesIO(data))},
             )
         except httpx.HTTPError as exc:
             raise ElhioUploadError(f"Media upload to {url} failed: {exc}") from exc
@@ -593,7 +595,8 @@ class AsyncTransport(_TransportBase):
             response = await self._client.post(
                 url,
                 data=dict(fields),
-                files={"file": (filename, data)},
+                # a file object is sent in chunks, where bytes would go out as one piece
+                files={"file": (filename, io.BytesIO(data))},
             )
         except httpx.HTTPError as exc:
             raise ElhioUploadError(f"Media upload to {url} failed: {exc}") from exc

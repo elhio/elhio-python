@@ -26,7 +26,7 @@ from .filters import (
     reject_too_old,
     validate_pagination,
 )
-from .media import MediaSource, resolve_media
+from .media import MediaSource, resolve_media, resolve_media_async
 from .models import (
     MediaType,
     Prediction,
@@ -658,7 +658,9 @@ class AsyncPredictions(_PredictionsBase):
             ElhioUploadError: Storage rejected the upload.
             UnsupportedMediaTypeError: The media type is not one the API accepts.
         """
-        data, _, name = resolve_media(source, media_type=media_type, filename=filename)
+        data, _, name = await resolve_media_async(
+            source, media_type=media_type, filename=filename
+        )
         await self._transport.upload(upload_data.url, upload_data.fields, name, data)
 
     async def confirm(self, prediction_id: IdLike) -> Prediction:

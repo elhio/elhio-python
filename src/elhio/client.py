@@ -16,7 +16,7 @@ from .env import DEFAULT_ENV_FILE, EnvFile, EnvSource
 from .exceptions import ElhioError
 from .filters import IdLike
 from .local import LocalRunner
-from .media import MediaSource, resolve_media
+from .media import MediaSource, resolve_media, resolve_media_async
 from .models import DetectionResult, Engine, MediaType, PredictionDetail, coerce_enum
 from .predictions import (
     DEFAULT_POLL_INTERVAL,
@@ -687,7 +687,7 @@ class AsyncElhioClient(_ClientBase):
             A `DetectionResult`. See `ElhioClient.analyze` for every argument and the
             errors it can raise.
         """
-        data, resolved_type, name = resolve_media(
+        data, resolved_type, name = await resolve_media_async(
             source, media_type=media_type, filename=filename
         )
 

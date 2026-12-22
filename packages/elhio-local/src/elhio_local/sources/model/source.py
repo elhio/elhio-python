@@ -103,13 +103,17 @@ class ModelSource:
                 decoded.
         """
         max_frames = self.video_frames if media_type in VIDEO_MEDIA_TYPES else 1
-        frames = load_frames(data, media_type, max_frames=max_frames)
+        # each frame is reduced to its tensor as soon as it is decoded, so a clip costs
+        # a megabyte per sample rather than a full-size frame
+        tensors = load_frames(
+            data, media_type, max_frames=max_frames, transform=to_tensor
+        )
 
         session, input_name = self.session.ensure()
         outputs = [target.output for target in TARGETS]
         try:
             per_frame = [
-                session.run(outputs, {input_name: to_tensor(frame)}) for frame in frames
+                session.run(outputs, {input_name: tensor}) for tensor in tensors
             ]
         except Exception as exc:
             # The bundled model scores every frame it is handed, so this is a model

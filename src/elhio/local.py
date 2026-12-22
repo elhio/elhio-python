@@ -27,7 +27,7 @@ from .exceptions import (
     LocalEngineNotInstalledError,
     UnsupportedMediaTypeError,
 )
-from .media import MediaSource, resolve_media
+from .media import MediaSource, resolve_media, resolve_media_async
 from .models import (
     DetectionMatch,
     DetectionResult,
@@ -326,6 +326,22 @@ class LocalRunner:
             self._engine = _load_engine(self._model_path)
         return self._engine
 
+    def _score(self, data: bytes, media_type: str) -> List[Dict[str, Any]]:
+        """
+        Load the engine on first use and run it on resolved media.
+
+        The two are one step so that the async path can hand both to a thread. Loading
+        the engine imports it, which would otherwise stall the event loop.
+
+        Args:
+            data: The media bytes.
+            media_type: Their MIME type.
+
+        Returns:
+            The raw output of the engine.
+        """
+        return self._ensure_engine().analyze(data, media_type)
+
     def analyze(
         self,
         source: MediaSource,
@@ -357,8 +373,7 @@ class LocalRunner:
             source, media_type=media_type, filename=filename
         )
         with _mapped_local_errors():
-            engine = self._ensure_engine()
-            raw = engine.analyze(data, resolved_type.value)
+            raw = self._score(data, resolved_type.value)
         return DetectionResult(
             engine=Engine.LOCAL, scores=_adapt(raw), prediction_id=None
         )
@@ -393,12 +408,11 @@ class LocalRunner:
             The engine is synchronous, so the work is offloaded to a thread. This
             ensures that inference never stalls the event loop.
         """
-        data, resolved_type, _ = resolve_media(
+        data, resolved_type, _ = await resolve_media_async(
             source, media_type=media_type, filename=filename
         )
         with _mapped_local_errors():
-            engine = self._ensure_engine()
-            raw = await asyncio.to_thread(engine.analyze, data, resolved_type.value)
+            raw = await asyncio.to_thread(self._score, data, resolved_type.value)
 
         return DetectionResult(
             engine=Engine.LOCAL, scores=_adapt(raw), prediction_id=None

@@ -3,7 +3,7 @@ Reads dimensions and duration straight out of media headers.
 
 This is deliberately dependency-free. The client ships with no image or video library,
 and adding one just for a cost estimate would be a heavy price. Each parser reads only
-the bytes it needs, so probing a large video does not load it into memory.
+the bytes it needs, so probing a large video by its path does not load it into memory.
 
 Anything that cannot be parsed raises an `ElhioError` naming the file rather than
 guessing. A wrong dimension here becomes a wrong cost estimate.
@@ -12,8 +12,10 @@ guessing. A wrong dimension here becomes a wrong cost estimate.
 from __future__ import annotations
 
 import math
+import mmap
+import os
 import struct
-from typing import Iterator, Optional, Tuple
+from typing import Iterator, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict
 
@@ -28,6 +30,9 @@ __all__ = ["MediaInfo", "probe_media"]
 #: here except ISO-BMFF files that place `moov` last. Those are walked box by box
 #: instead, which reads only the box headers.
 _HEAD_BYTES = 512 * 1024
+
+#: What the ISO-BMFF parsers read from: bytes in memory, or a file mapped into it.
+_Buffer = Union[bytes, mmap.mmap]
 
 #: Media types that share the ISO-BMFF container format.
 _ISO_BMFF_TYPES = frozenset({MediaType.MP4, MediaType.QUICKTIME, MediaType.HEIC})
@@ -206,7 +211,7 @@ def _webp(data: bytes) -> Optional[Tuple[int, int]]:
     return None
 
 
-def _iso_boxes(data: bytes, start: int, end: int) -> Iterator[Tuple[bytes, int, int]]:
+def _iso_boxes(data: _Buffer, start: int, end: int) -> Iterator[Tuple[bytes, int, int]]:
     """
     Walk the ISO-BMFF boxes in a byte range.
 
@@ -249,7 +254,7 @@ _ISO_FULLBOX_CONTAINERS = frozenset({b"meta"})
 
 
 def _iso_find_all(
-    data: bytes, path: Tuple[bytes, ...], start: int, end: int
+    data: _Buffer, path: Tuple[bytes, ...], start: int, end: int
 ) -> Iterator[Tuple[int, int]]:
     """
     Find every box matching a nested path.
@@ -284,7 +289,7 @@ def _iso_find_all(
 
 
 def _iso_find(
-    data: bytes, path: Tuple[bytes, ...], start: int, end: int
+    data: _Buffer, path: Tuple[bytes, ...], start: int, end: int
 ) -> Optional[Tuple[int, int]]:
     """
     Find the first box matching a nested path.
@@ -301,7 +306,7 @@ def _iso_find(
     return next(_iso_find_all(data, path, start, end), None)
 
 
-def _iso_duration(data: bytes) -> float:
+def _iso_duration(data: _Buffer) -> float:
     """
     Read a video duration from its movie header.
 
@@ -340,7 +345,7 @@ def _iso_duration(data: bytes) -> float:
     return float(duration) / float(timescale)
 
 
-def _iso_dimensions(data: bytes) -> Optional[Tuple[int, int]]:
+def _iso_dimensions(data: _Buffer) -> Optional[Tuple[int, int]]:
     """
     Read display dimensions from a track header or a HEIC spatial extents box.
 
@@ -543,6 +548,45 @@ def _webm(data: bytes) -> Optional[Tuple[int, int, float]]:
     return width, height, duration if math.isfinite(duration) else 0.0
 
 
+def _measure(
+    data: _Buffer, media_type: MediaType
+) -> Tuple[Optional[Tuple[int, int]], float]:
+    """
+    Read the dimensions and the duration with the parser of a media type.
+
+    Args:
+        data: The media, or at least its first `_HEAD_BYTES`. An ISO-BMFF file must be
+            whole, because `moov` sits behind the media data unless the file was written
+            for streaming, and only a walk from the first box finds it there.
+        media_type: The media type that selects the parser.
+
+    Returns:
+        A tuple of `(dimensions, duration_seconds)`. The dimensions are `None` when the
+        header was not recognised, and the duration is zero for a still image.
+    """
+    head = data[:_HEAD_BYTES]
+    dimensions: Optional[Tuple[int, int]] = None
+    duration = 0.0
+
+    if media_type is MediaType.PNG:
+        dimensions = _png(head)
+    elif media_type is MediaType.JPEG:
+        dimensions = _jpeg(head)
+    elif media_type is MediaType.GIF:
+        dimensions = _gif(head)
+    elif media_type is MediaType.WEBP:
+        dimensions = _webp(head)
+    elif media_type is MediaType.WEBM:
+        parsed = _webm(head)
+        if parsed:
+            dimensions = (parsed[0], parsed[1])
+            duration = parsed[2]
+    elif media_type in _ISO_BMFF_TYPES:
+        dimensions = _iso_dimensions(data)
+        duration = _iso_duration(data)
+    return dimensions, duration
+
+
 def probe_media(
     source: MediaSource,
     *,
@@ -565,34 +609,25 @@ def probe_media(
             message lists the explicit arguments to pass instead.
         UnsupportedMediaTypeError: If the media type is not one the API accepts.
     """
+    path = os.fspath(source) if isinstance(source, (str, os.PathLike)) else None
     data, resolved_type, name = resolve_media(
-        source, media_type=media_type, filename=filename
+        source,
+        media_type=media_type,
+        filename=filename,
+        limit=None if path is None else _HEAD_BYTES,
     )
-    head = data[:_HEAD_BYTES]
-
-    dimensions: Optional[Tuple[int, int]] = None
-    duration = 0.0
 
     try:
-        if resolved_type is MediaType.PNG:
-            dimensions = _png(head)
-        elif resolved_type is MediaType.JPEG:
-            dimensions = _jpeg(head)
-        elif resolved_type is MediaType.GIF:
-            dimensions = _gif(head)
-        elif resolved_type is MediaType.WEBP:
-            dimensions = _webp(head)
-        elif resolved_type is MediaType.WEBM:
-            parsed = _webm(head)
-            if parsed:
-                dimensions = (parsed[0], parsed[1])
-                duration = parsed[2]
-        elif resolved_type in _ISO_BMFF_TYPES:
-            # Walked over the whole file: `moov` sits behind the media data unless the
-            # file was written for streaming, and only a walk from the first box finds
-            # it there
-            dimensions = _iso_dimensions(data)
-            duration = _iso_duration(data)
+        if path is not None and resolved_type in _ISO_BMFF_TYPES:
+            # These are walked over the whole file, which is mapped rather than read:
+            # the walk only touches the box headers
+            with (
+                open(path, "rb") as handle,
+                mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as mapped,
+            ):
+                dimensions, duration = _measure(mapped, resolved_type)
+        else:
+            dimensions, duration = _measure(data, resolved_type)
     except (struct.error, IndexError, OverflowError, ValueError) as exc:
         # a crafted header: a size that points past the buffer, or a number too
         # large to hold

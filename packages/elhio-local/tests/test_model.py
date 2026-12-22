@@ -323,9 +323,11 @@ class TestModelSource:
     def test_stills_are_never_sampled_as_clips(self, monkeypatch: Any) -> None:
         seen: list[int] = []
 
-        def spy(data: bytes, media_type: str, *, max_frames: int) -> Any:
+        def spy(
+            data: bytes, media_type: str, *, max_frames: int, transform: Any
+        ) -> Any:
             seen.append(max_frames)
-            return [Image.new("RGB", (8, 8))]
+            return [transform(Image.new("RGB", (8, 8)))]
 
         monkeypatch.setattr("elhio_local.sources.model.source.load_frames", spy)
         ModelSource(video_frames=16).analyze(png_bytes(), "image/png")

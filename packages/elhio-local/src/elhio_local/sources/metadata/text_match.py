@@ -44,27 +44,35 @@ def flatten_to_searchable_text(value: Any, depth: int = 0) -> str:
         Every key and primitive reachable within the depth cap joined by spaces. Bytes
         are decoded as UTF-8 with replacement. This is necessary because XMP arrives
         raw and a single misencoded byte must not result in the loss of the entire
-        packet.
+        packet. Collecting stops once there is more text than is ever searched.
     """
     if depth > _MAX_DEPTH or value is None:
         return ""
 
     if isinstance(value, (bytes, bytearray)):
-        return bytes(value).decode("utf-8", errors="replace")
+        return bytes(value[:_MAX_SEARCHED_CHARACTERS]).decode("utf-8", errors="replace")
 
     if isinstance(value, (str, int, float, bool)):
         return str(value)
 
     if isinstance(value, Mapping):
-        return " ".join(
-            f"{key} {flatten_to_searchable_text(nested, depth + 1)}"
-            for key, nested in value.items()
+        nested = (
+            f"{key} {flatten_to_searchable_text(item, depth + 1)}"
+            for key, item in value.items()
         )
+    elif isinstance(value, Iterable):
+        nested = (flatten_to_searchable_text(item, depth + 1) for item in value)
+    else:
+        return ""
 
-    if isinstance(value, Iterable):
-        return " ".join(flatten_to_searchable_text(item, depth + 1) for item in value)
-
-    return ""
+    parts: List[str] = []
+    collected = 0
+    for part in nested:
+        parts.append(part)
+        collected += len(part) + 1
+        if collected > _MAX_SEARCHED_CHARACTERS:
+            break
+    return " ".join(parts)
 
 
 def find_matching_term(segment: Any, terms: Iterable[str]) -> Optional[str]:

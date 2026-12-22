@@ -138,9 +138,9 @@ class TestVideo:
 
         real = source_module.load_frames
 
-        def spy(data: bytes, media_type: str, *, max_frames: int) -> Any:
+        def spy(data: bytes, media_type: str, *, max_frames: int, **kept: Any) -> Any:
             seen["max_frames"] = max_frames
-            return real(data, media_type, max_frames=max_frames)
+            return real(data, media_type, max_frames=max_frames, **kept)
 
         monkeypatch.setattr(source_module, "load_frames", spy)
         LocalDetectorEngine(video_frames=3).analyze(mp4, "video/mp4")

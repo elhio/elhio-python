@@ -12,6 +12,7 @@ Anything the API would not accept is rejected here rather than at upload time.
 
 from __future__ import annotations
 
+import asyncio
 import mimetypes
 import os
 from pathlib import Path
@@ -20,7 +21,12 @@ from typing import IO, Optional, Tuple, Union
 from .exceptions import UnsupportedMediaTypeError
 from .models import MediaType
 
-__all__ = ["MediaSource", "SUPPORTED_MEDIA_TYPES", "resolve_media"]
+__all__ = [
+    "MediaSource",
+    "SUPPORTED_MEDIA_TYPES",
+    "resolve_media",
+    "resolve_media_async",
+]
 
 #: Every MIME type the backend accepts. This is derived from the enum so there is one
 #: source of truth.
@@ -152,6 +158,7 @@ def resolve_media(
     *,
     media_type: Optional[Union[MediaType, str]] = None,
     filename: Optional[str] = None,
+    limit: Optional[int] = None,
 ) -> Tuple[bytes, MediaType, str]:
     """
     Read `source` into bytes and determine its media type and filename.
@@ -164,6 +171,8 @@ def resolve_media(
         source: The input media as a path, raw bytes, or an open file object.
         media_type: An optional explicit media type to skip detection.
         filename: An optional explicit filename to use for detection and naming.
+        limit: Read at most this many bytes of a path. This is for callers that only
+            need the start of a file, such as the header probe.
 
     Returns:
         A tuple containing the raw data bytes, the resolved `MediaType`, and the
@@ -193,7 +202,8 @@ def resolve_media(
         hint = f"file object {name!r}" if name else "the provided file object"
     else:
         path = Path(os.fspath(source))
-        data = path.read_bytes()
+        with path.open("rb") as handle:
+            data = handle.read() if limit is None else handle.read(limit)
         name = name or path.name
         hint = str(path)
 
@@ -213,3 +223,30 @@ def resolve_media(
         name = f"upload{mimetypes.guess_extension(resolved.value) or ''}"
 
     return data, resolved, name
+
+
+async def resolve_media_async(
+    source: MediaSource,
+    *,
+    media_type: Optional[Union[MediaType, str]] = None,
+    filename: Optional[str] = None,
+) -> Tuple[bytes, MediaType, str]:
+    """
+    Resolve media as `resolve_media` does, without stalling the event loop.
+
+    Args:
+        source: The input media as a path, raw bytes, or an open file object.
+        media_type: An optional explicit media type to skip detection.
+        filename: An optional explicit filename to use for detection and naming.
+
+    Returns:
+        A tuple containing the raw data bytes, the resolved `MediaType`, and the
+        filename. A path or a file object is read in a thread, since reading a large
+        file would hold up every other task for as long as it takes. Bytes are already
+        in memory and are resolved in place.
+    """
+    if isinstance(source, (bytes, bytearray)):
+        return resolve_media(source, media_type=media_type, filename=filename)
+    return await asyncio.to_thread(
+        resolve_media, source, media_type=media_type, filename=filename
+    )

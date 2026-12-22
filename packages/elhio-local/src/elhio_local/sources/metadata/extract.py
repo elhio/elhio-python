@@ -18,7 +18,7 @@ import io
 import struct
 from typing import Any, Dict, Mapping, Optional
 
-from PIL import ExifTags, Image, ImageFile, IptcImagePlugin
+from PIL import ExifTags, Image, ImageFile, IptcImagePlugin, PngImagePlugin
 
 from ...targets import VIDEO_MEDIA_TYPES
 from ..images import open_image
@@ -66,7 +66,7 @@ def extract_image_metadata(data: bytes, media_type: str) -> RawImageMetadata:
 
     Returns:
         The segments found keyed by standard. Returns an empty mapping when
-        the bytes carry no metadata, cannot be decoded, or are not a still
+        the bytes carry no metadata, cannot be read, or are not a still
         image. This function never raises an exception.
     """
     if media_type in VIDEO_MEDIA_TYPES:
@@ -82,7 +82,12 @@ def extract_image_metadata(data: bytes, media_type: str) -> RawImageMetadata:
 
 def _read_segments(data: bytes) -> RawImageMetadata:
     """
-    Open the bytes once and collect each segment from the decoded image.
+    Open the bytes once and collect each segment without decoding the pixels.
+
+    Every format keeps its metadata ahead of the pixels and Pillow reads it on opening
+    the file. Decoding would cost tens of milliseconds and the memory of the whole
+    image for nothing. The one exception is a PNG that carries chunks behind its
+    pixels, which Pillow only reaches by decoding.
 
     Args:
         data: The raw media bytes.
@@ -93,7 +98,8 @@ def _read_segments(data: bytes) -> RawImageMetadata:
     metadata: RawImageMetadata = {}
 
     with open_image(data) as image:
-        image.load()
+        if isinstance(image, PngImagePlugin.PngImageFile) and _has_late_chunks(data):
+            image.load()
 
         _put(metadata, "ifd0", _read_ifd0(image))
         _put(metadata, "exif", _read_sub_ifd(image, ExifTags.IFD.Exif, ExifTags.TAGS))
@@ -136,7 +142,7 @@ def _read_ifd0(image: Image.Image) -> Dict[str, Any]:
         The IFD0 tags by name excluding the pointers to the subdirectories that are read
         separately.
     """
-    exif = image.getexif()
+    exif = _exif(image)
     if not exif:
         return {}
     return _name_tags(
@@ -163,7 +169,7 @@ def _read_sub_ifd(
     Returns:
         The subdirectory tags by name, or an empty dictionary when absent.
     """
-    exif = image.getexif()
+    exif = _exif(image)
     if not exif:
         return {}
     try:
@@ -171,6 +177,46 @@ def _read_sub_ifd(
     except Exception:
         return {}
     return _name_tags(block or {}, names)
+
+
+def _exif(image: Image.Image) -> Image.Exif:
+    """
+    Read the EXIF data that opening the image has found.
+
+    Args:
+        image: The opened image.
+
+    Returns:
+        The EXIF data. It is read through the base class because the PNG reader would
+        decode the pixels first, to be sure of an EXIF chunk behind them. Such a chunk
+        has already been read by the time this is called.
+    """
+    return Image.Image.getexif(image)
+
+
+def _has_late_chunks(data: bytes) -> bool:
+    """
+    Check whether a PNG carries anything other than pixels behind its first pixels.
+
+    Args:
+        data: The raw bytes of a PNG.
+
+    Returns:
+        Whether a chunk other than `IDAT` follows the first `IDAT`, the file is
+        animated, or it has no `IEND`. Those are the files in which decoding can turn
+        up text, EXIF, or XMP that opening did not.
+    """
+    offset, seen_pixels = len(_PNG_SIGNATURE), False
+    while offset + 8 <= len(data):
+        length, kind = struct.unpack_from(">I4s", data, offset)
+        if kind == b"IEND":
+            return False
+        if kind == b"IDAT":
+            seen_pixels = True
+        elif seen_pixels or kind == b"acTL":
+            return True
+        offset += 12 + length
+    return True
 
 
 def _name_tags(tags: Mapping[int, Any], names: Dict[int, str]) -> Dict[str, Any]:
@@ -332,13 +378,18 @@ def _read_png_text(image: Image.Image) -> Dict[str, str]:
     Read the PNG `tEXt`, `zTXt`, and `iTXt` chunks.
 
     Args:
-        image: The decoded image.
+        image: The opened image.
 
     Returns:
         The text chunks by keyword, or an empty dictionary for a non-PNG file.
     """
-    chunks = getattr(image, "text", None)
-    return dict(chunks) if chunks else {}
+    if not isinstance(image, PngImagePlugin.PngImageFile):
+        return {}
+    # `text` decodes the pixels of a file that is not decoded yet, to be sure of the
+    # chunks behind them. A file with such chunks has been decoded by now, so for any
+    # other the chunks its reader collected on opening are all there are.
+    chunks = image.text if image.png is None else image.png.im_text
+    return dict(chunks)
 
 
 def _read_ihdr(data: bytes) -> Dict[str, int]:
