@@ -64,11 +64,12 @@ jobs:
           path: dist/
           retention-days: 7
 
-  publish-pypi:
+  publish-elhio-local:
     needs: build
     runs-on: ubuntu-latest
     environment:
-      name: production
+      name: pypi-elhio-local
+      url: https://pypi.org/project/elhio-local/
     permissions:
       id-token: write
     steps:
@@ -76,9 +77,44 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: release-dist
-          path: dist
-      - name: Publish package distributions to PyPI
+          path: all
+      - name: Select the elhio-local distributions
+        run: |
+          set -euo pipefail
+          mkdir dist
+          mv all/elhio_local-* dist/
+          ls dist
+          test "$(ls dist | wc -l)" -eq 2
+      - name: Publish elhio-local to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+
+  publish-elhio:
+    needs: publish-elhio-local
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi-elhio
+      url: https://pypi.org/project/elhio/
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: release-dist
+          path: all
+      - name: Select the elhio distributions
+        run: |
+          set -euo pipefail
+          mkdir dist
+          mv all/elhio-[0-9]* dist/
+          ls dist
+          test "$(ls dist | wc -l)" -eq 2
+      - name: Publish elhio to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
 
   attach-assets:
     needs: build
@@ -100,7 +136,7 @@ jobs:
             dist/*.tar.gz
 
   docs:
-    needs: publish-pypi
+    needs: publish-elhio
     runs-on: ubuntu-latest
     environment:
       name: production

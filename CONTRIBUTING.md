@@ -197,7 +197,9 @@ client, and most users only ever talk to the Elhio API. The engine in turn has n
 
 **Both packages share one version.** A release tag such as `v0.2.0` publishes `elhio` and `elhio-local` together, and 
 the release workflow refuses it unless both `pyproject.toml` files carry that version and the `local` extra pins 
-`elhio-local==0.2.0`. Bump all three together.
+`elhio-local==0.2.0`. Bump all three together. Each package is uploaded from its own GitHub environment
+(`pypi-elhio-local` first, then `pypi-elhio`), and each environment is registered on PyPI as that project's trusted
+publisher.
 
 **Everything raised must subclass `ElhioError`.** That is the promise our `except` clauses rely on. The engine's own 
 exceptions do not subclass it, so `local.py` translates each one before it escapes using `_map_local_error`. Anything 
