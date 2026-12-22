@@ -11,13 +11,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from elhio_local.detection.terms import (
+from ...detection.terms import (
     CAMERA_MAKE_MODEL_TERMS,
     CAPTURE_SETTING_FIELD_NAMES,
-    GPS_FIELD_NAMES,
     LENS_FIELD_NAMES,
 )
-
 from .extract import RawImageMetadata
 from .text_match import find_matching_term, has_any_field
 
@@ -56,14 +54,13 @@ def collect_camera_evidence(metadata: RawImageMetadata) -> CameraEvidence:
         on the writer.
     """
     exif_and_ifd0 = {**metadata.get("ifd0", {}), **metadata.get("exif", {})}
-    gps = metadata.get("gps", {})
 
     return CameraEvidence(
         has_make_model=find_matching_term(exif_and_ifd0, CAMERA_MAKE_MODEL_TERMS)
         is not None,
         has_lens=has_any_field(exif_and_ifd0, LENS_FIELD_NAMES),
         has_capture_settings=has_any_field(exif_and_ifd0, CAPTURE_SETTING_FIELD_NAMES),
-        has_gps=has_any_field(gps, GPS_FIELD_NAMES) or bool(gps),
+        has_gps=bool(metadata.get("gps")),
     )
 
 

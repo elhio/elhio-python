@@ -78,7 +78,7 @@ uv run mypy src/
 (cd packages/elhio-local && uv run --no-sync mypy src/)
 ```
 
-Ruff picks up the settings of the package each file belongs to, so one run covers both.
+Ruff is configured once, in the root `pyproject.toml`, so one run covers both packages.
 
 Note that `ruff format` rewraps code but never touches comments or docstrings. If you still see an `E501` error, the 
 long line is inside a comment or docstring and must be split manually.
@@ -141,7 +141,7 @@ either side that breaks the other fails there.
 
 ### Testing against a Live API
 
-The test suite is fully mocked and never touches the network. To exercise the real lifecycle end-to-end, create an 
+The test suite is fully mocked and never touches the network. To exercise the real lifecycle end-to-end, create a 
 prediction. **This runs against production by default and spends real tokens** — one prediction per run. You can point it 
 elsewhere using the `ELHIO_BASE_URL` environment variable.
 
@@ -161,7 +161,7 @@ ELHIO_BASE_URL=http://localhost:8000 uv run python scripts/create_prediction.py 
 uv run python scripts/create_prediction.py path/to/photo.jpg --engine local
 ```
 
-Credentials resolve the same way everywhere in this client: explicit arguments, followed by `ELHIO_* `environment 
+Credentials resolve the same way everywhere in this client: explicit arguments, followed by `ELHIO_*` environment 
 variables, and finally a `.env` file. You can simply run `cp .env.example .env` and fill in your details instead of 
 exporting variables. The `.env` file is git-ignored and must stay that way. Please never put a real key in 
 `.env.example`.
@@ -210,8 +210,8 @@ exactly as the bug it is.
 label silently changes the ID that callers rely on. These labels also mirror the targets the Elhio API seeds, allowing 
 users to test locally and then route to the Elhio API without changing their code.
 
-**Engine scores must be floats between `0.0` and `1.0`.** The `_score_to_int` function rescales by value rather than by 
-a declared scale, meaning an integer `1` would be read as full confidence rather than as near-zero.
+**Engine scores must be floats between `0.0` and `1.0`.** The `_score_to_int` function multiplies them by 100 to reach 
+the scale of the API, and the contract suite pins the range.
 
 **Docstrings have a house style, and it is enforced twice.** The summary goes on the line below the opening quotes and 
 keeps that shape even when the body is one sentence (with `D200` and `D212` off, and `D213` on). Since Ruff cannot 

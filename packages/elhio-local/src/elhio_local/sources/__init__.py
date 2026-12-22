@@ -18,13 +18,18 @@ from __future__ import annotations
 
 from typing import Dict, Protocol, runtime_checkable
 
-from elhio_local.detection import CategoryResult
+import pillow_heif
 
+from ..detection import CategoryResult
 from .c2pa import C2paSource
 from .metadata import MetadataSource
 from .model import ModelSource
 
 __all__ = ["C2paSource", "MetadataSource", "ModelSource", "Source", "SourceResult"]
+
+# Pillow cannot decode HEIC unaided. Registering the opener once here lets HEIC flow
+# through the same still image path as everything else in every source.
+pillow_heif.register_heif_opener()
 
 #: What every source returns: a verdict for each category it evaluated. Categories
 #: that a source stayed silent on are omitted rather than returned empty.
@@ -36,9 +41,10 @@ class Source(Protocol):
     """
     An interface for any component the engine can query for an evaluation.
 
-    name: The label this source applies to the matches it produces. This is
-            the exact string that appears as the `source` attribute on every
-            `SignalMatch` it returns.
+    Attributes:
+        name: The label this source applies to the matches it produces. This is the
+            exact string that appears as the `source` attribute on every `SignalMatch`
+            it returns.
     """
 
     name: str

@@ -11,12 +11,11 @@ from __future__ import annotations
 
 from typing import List
 
-from elhio_local.detection import SignalMatch
-from elhio_local.detection.terms import AI_GENERATOR_VENDORS, AI_SOURCE_TERMS
-
+from ....detection import SignalMatch
+from ....detection.terms import AI_GENERATOR_VENDORS, AI_SOURCE_TERMS
 from ..extract import RawImageMetadata
 from ..signals import METADATA_SIGNALS
-from ..text_match import find_matching_term
+from ..text_match import match_term
 from .content_scan import scan_content_terms
 
 __all__ = ["detect_png_text_signals"]
@@ -36,34 +35,22 @@ def detect_png_text_signals(metadata: RawImageMetadata) -> List[SignalMatch]:
     if not png_text:
         return []
 
-    matches: List[SignalMatch] = []
-
-    source_term = find_matching_term(png_text, AI_SOURCE_TERMS)
-    if source_term:
-        matches.append(
-            SignalMatch.of(
-                METADATA_SIGNALS.png_text_generation_parameters,
-                f'PNG text chunk contains generation-parameter term "{source_term}"',
-                "metadata",
-            )
-        )
-
-    vendor = find_matching_term(png_text, AI_GENERATOR_VENDORS)
-    if vendor:
-        matches.append(
-            SignalMatch.of(
-                METADATA_SIGNALS.png_text_vendor,
-                f'PNG text chunk matches known AI vendor "{vendor}"',
-                "metadata",
-            )
-        )
-
-    matches.extend(
-        scan_content_terms(
+    return [
+        *match_term(
+            png_text,
+            AI_SOURCE_TERMS,
+            METADATA_SIGNALS.png_text_generation_parameters,
+            'PNG text chunk contains generation-parameter term "{term}"',
+        ),
+        *match_term(
+            png_text,
+            AI_GENERATOR_VENDORS,
+            METADATA_SIGNALS.png_text_vendor,
+            'PNG text chunk matches known AI vendor "{term}"',
+        ),
+        *scan_content_terms(
             png_text,
             METADATA_SIGNALS.png_text_violent_content,
             METADATA_SIGNALS.png_text_explicit_content,
-        )
-    )
-
-    return matches
+        ),
+    ]

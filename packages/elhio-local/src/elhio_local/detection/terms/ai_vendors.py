@@ -2,8 +2,8 @@
 AI vendors indicating that an AI generator created or modified the media.
 
 Both the metadata detectors and the C2PA vendor matcher read this list. This ensures the
-two layers never disagree about what counts as a generator. Entries are lowercased name
-fragments designed for lenient substring matching. This lenient matching is necessary
+two layers never disagree about what counts as a generator. Entries are lowercased
+names that are matched as words of their own. They are matched inside longer text
 because the fields they are matched against often carry versioned forms like
 `Product/1.0` or `Service API` rather than bare names.
 """

@@ -4,15 +4,9 @@ Runs every provenance detector across a manifest chain.
 
 from __future__ import annotations
 
-from typing import Iterable, List
+from typing import Iterable
 
-from elhio_local.detection import (
-    AI_GENERATED,
-    CategoryResult,
-    SignalMatch,
-    passes_threshold,
-)
-
+from ...detection import AI_GENERATED, CategoryResult, bucket_matches_by_category
 from .detectors import AI_SIGNAL_DETECTORS
 from .manifest_actions import Manifest
 
@@ -36,17 +30,10 @@ def detect_ai_generation(manifests: Iterable[Manifest]) -> CategoryResult:
         The AI generation verdict and every match found, ordered by confidence
         with the highest first.
     """
-    matches: List[SignalMatch] = [
+    matches = [
         match
         for manifest in manifests
         for detect in AI_SIGNAL_DETECTORS
         if (match := detect(manifest)) is not None
     ]
-    matches.sort(key=lambda match: match.confidence, reverse=True)
-
-    confidence = matches[0].confidence if matches else 0
-    return CategoryResult(
-        detected=passes_threshold(AI_GENERATED, confidence),
-        confidence=confidence,
-        matches=matches,
-    )
+    return bucket_matches_by_category(matches).get(AI_GENERATED, CategoryResult())

@@ -79,17 +79,19 @@ build-backend = "hatchling.build"
 packages = ["src/elhio"]
 
 [tool.hatch.build.targets.sdist]
-# the local detector is a package of its own and ships in its own sdist
-exclude = ["/packages", "/tmp", "/.idea", "/dist"]
+# The local detector is a package of its own and ships in its own sdist. Whatever git
+# ignores is left out without being named here.
+exclude = ["/packages"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "--strict-config"]
 asyncio_mode = "auto"
 
+# one configuration for both packages: the local detector declares none of its own
 [tool.ruff]
 line-length = 88
-src = ["src", "tests"]
+src = ["src", "tests", "packages/elhio-local/src", "packages/elhio-local/tests"]
 target-version = "py310"
 
 [tool.ruff.format]
@@ -112,7 +114,7 @@ ignore = [
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D"]
+"**/tests/**" = ["D"]
 "scripts/**" = ["D101", "D102", "D103", "D107"]
 
 [tool.mypy]

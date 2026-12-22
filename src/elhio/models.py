@@ -23,12 +23,12 @@ __all__ = [
     "FILTERABLE_RUNNER_STATUSES",
     "MediaCategory",
     "MediaType",
+    "OverlayRenderStatus",
     "Page",
     "Prediction",
     "PredictionCreateResponse",
     "PredictionDetail",
     "PredictionOrder",
-    "OverlayRenderStatus",
     "PredictionOverlay",
     "PredictionOverlayRef",
     "PredictionPage",
@@ -64,8 +64,7 @@ __all__ = [
     "TargetStatus",
     "coerce_enum",
     "ensure_bool",
-    "prediction_id_of",
-    "scores_of",
+    "resolve_result_source",
 ]
 
 
@@ -369,7 +368,6 @@ class MediaCategory(str, Enum):
     VIDEO = "video"
 
 
-#: A type variable used for enum coercion.
 class OverlayRenderStatus(str, Enum):
     """
     Where the render of one overlay has got to.
@@ -385,6 +383,7 @@ class OverlayRenderStatus(str, Enum):
     FAILED = "failed"
 
 
+#: A type variable used for enum coercion.
 E = TypeVar("E", bound=Enum)
 
 
@@ -1242,38 +1241,54 @@ class DetectionResult(_Base):
 
 #: A type alias for anything carrying the scores of a prediction, whichever call
 #: produced it. `ElhioClient.analyze` returns a `DetectionResult` and
-#: `predictions.get()` returns a `PredictionDetail`. The helper functions below read
+#: `predictions.get()` returns a `PredictionDetail`. The helper function below reads
 #: both.
 ResultSource = Union[DetectionResult, PredictionDetail]
 
 
-def prediction_id_of(source: ResultSource) -> Optional[UUID]:
+def resolve_result_source(
+    source: ResultSource,
+    item: PredictionScore,
+    *,
+    action: str,
+    resource: str,
+    hint: str = "",
+) -> UUID:
     """
-    Extract the prediction id behind a result.
+    Get the prediction id behind a result while checking the item belongs to it.
+
+    The membership check is the local stand-in for the API 400 `Invalid target` error,
+    which it raises when the target is absent from the prediction results.
 
     Args:
-        source: The result source to examine.
+        source: A result from `analyze()` or `predictions.get()`.
+        item: The score being acted on.
+        action: What is about to be done with the prediction, such as `"share"`.
+        resource: The plural name of what that creates, such as `"Shares"`.
+        hint: A closing sentence for the error about an item that is not part of the
+            result.
 
     Returns:
-        The prediction id behind the result, or `None` when there is no server-side
-        prediction. `None` means it is a local-engine `DetectionResult`. Nothing was
-        created on the server, so there is nothing to react to or share.
+        The prediction id behind the result.
+
+    Raises:
+        ElhioError: If the source came from the local engine, meaning no prediction
+            exists on the server, or if the item belongs to a different prediction.
     """
-    if isinstance(source, DetectionResult):
-        return source.prediction_id
-    return source.id
+    prediction_id = (
+        source.prediction_id if isinstance(source, DetectionResult) else source.id
+    )
+    if prediction_id is None:
+        raise ElhioError(
+            "This result came from the local engine, so no prediction exists on "
+            f"the server to {action}. {resource} apply to API results only."
+        )
 
-
-def scores_of(source: ResultSource) -> List[PredictionScore]:
-    """
-    Pull the scores out of either result shape.
-
-    Args:
-        source: A `DetectionResult` from `analyze()` or a `PredictionDetail` from
-            `predictions.get()`.
-
-    Returns:
-        The scores. This is empty while the prediction is still processing because the
-        API only sends them once it completes.
-    """
-    return list(source.scores)
+    known = [existing.target.id for existing in source.scores]
+    if item.target.id not in known:
+        available = ", ".join(str(target_id) for target_id in known) or "none"
+        raise ElhioError(
+            f"target_id {item.target.id} is not part of this prediction's results "
+            f"(available: {available}). {hint}".rstrip()
+        )
+    return prediction_id

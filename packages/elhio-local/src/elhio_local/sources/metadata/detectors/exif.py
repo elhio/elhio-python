@@ -10,25 +10,30 @@ from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List
 
-from elhio_local.detection import SignalMatch
-from elhio_local.detection.terms import (
+from ....detection import SignalMatch
+from ....detection.terms import (
     AI_GENERATOR_VENDORS,
     AI_SOURCE_TERMS,
     looks_like_typical_ai_dimension,
 )
-
 from ..camera_evidence import collect_camera_evidence, has_strong_camera_evidence
 from ..extract import RawImageMetadata
 from ..signals import METADATA_SIGNALS
-from ..text_match import find_matching_term
+from ..text_match import match_term
 from .content_scan import scan_content_terms
 
 __all__ = ["detect_exif_signals"]
 
+#: The fields in which the tool that wrote a file names itself.
+_SOFTWARE_FIELDS = ("Software",)
+
+#: The free-text fields that generators write their parameters into.
+_COMMENT_FIELDS = ("UserComment", "ImageDescription", "XPComment")
+
 
 def _pick(segment: Dict[str, Any], keys: Iterable[str]) -> Dict[str, Any]:
     """
-    Narrow a segment to the fields a signal declares it inspects.
+    Narrow a segment to the fields a signal inspects.
 
     Args:
         segment: The segment to narrow.
@@ -58,32 +63,18 @@ def detect_exif_signals(metadata: RawImageMetadata) -> List[SignalMatch]:
     # writer, so they are evaluated together.
     exif_and_ifd0 = {**metadata.get("ifd0", {}), **metadata.get("exif", {})}
 
-    software_fields = _pick(
-        exif_and_ifd0, METADATA_SIGNALS.exif_software_vendor.parameters
+    matches += match_term(
+        _pick(exif_and_ifd0, _SOFTWARE_FIELDS),
+        AI_GENERATOR_VENDORS,
+        METADATA_SIGNALS.exif_software_vendor,
+        'EXIF software field matches known AI vendor "{term}"',
     )
-    software_vendor = find_matching_term(software_fields, AI_GENERATOR_VENDORS)
-    if software_vendor:
-        matches.append(
-            SignalMatch.of(
-                METADATA_SIGNALS.exif_software_vendor,
-                f'EXIF software field matches known AI vendor "{software_vendor}"',
-                "metadata",
-            )
-        )
-
-    comment_fields = _pick(
-        exif_and_ifd0, METADATA_SIGNALS.exif_generation_parameters.parameters
+    matches += match_term(
+        _pick(exif_and_ifd0, _COMMENT_FIELDS),
+        AI_SOURCE_TERMS,
+        METADATA_SIGNALS.exif_generation_parameters,
+        'EXIF comment field contains generation-parameter term "{term}"',
     )
-    source_term = find_matching_term(comment_fields, AI_SOURCE_TERMS)
-    if source_term:
-        matches.append(
-            SignalMatch.of(
-                METADATA_SIGNALS.exif_generation_parameters,
-                "EXIF comment field contains generation-parameter term "
-                f'"{source_term}"',
-                "metadata",
-            )
-        )
 
     width = exif_and_ifd0.get("ExifImageWidth") or exif_and_ifd0.get("ImageWidth")
     height = exif_and_ifd0.get("ExifImageHeight") or exif_and_ifd0.get("ImageHeight")

@@ -30,7 +30,8 @@ def get_manifest_chain(store: Optional[Dict[str, Any]]) -> List[Manifest]:
         derives from in depth-first order. Each manifest appears only once. A visited
         set guards against an ingredient graph that might loop back on itself.
     """
-    manifests = (store or {}).get("manifests") or {}
+    store = store or {}
+    manifests = store.get("manifests") or {}
     if not manifests:
         return []
 
@@ -50,5 +51,5 @@ def get_manifest_chain(store: Optional[Dict[str, Any]]) -> List[Manifest]:
         for ingredient in manifest.get("ingredients") or []:
             visit(ingredient.get("active_manifest"))
 
-    visit(store.get("active_manifest") if store else None)
+    visit(store.get("active_manifest"))
     return chain

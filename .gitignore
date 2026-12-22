@@ -51,3 +51,6 @@ junit.xml
 dist/
 build/
 *.egg-info/
+
+# local scratch files
+tmp/

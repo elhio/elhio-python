@@ -78,8 +78,9 @@ def _fetch(url: str) -> bytes:
     """
     Download media from a plain URL.
 
-    This is deliberately a bare request. Result media lives at unauthenticated URLs,
-    and attaching the client API key would hand it to a third-party host.
+    This is deliberately a bare request. Result media lives at signed links that need
+    no credentials, and attaching the client API key would hand it to a third-party
+    host.
     """
     try:
         response = httpx.get(url, follow_redirects=True, timeout=30.0)
@@ -142,7 +143,7 @@ def load_media(
         ElhioError: A result carries no picture, or a URL could not be fetched.
         UnsupportedMediaTypeError: The media type is not one the API accepts.
     """
-    attribute = None if _is_url(source) else _picture_attribute(source)
+    attribute = _picture_attribute(source)
     if attribute is not None:
         url = getattr(source, attribute)
         if url is None:
@@ -233,7 +234,7 @@ def show(
             unwelcome.
 
     Raises:
-        ElhioError: The source carries no media or could not be fetched.
+        ElhioError: The source carries no picture or could not be fetched.
 
     Example:
         ```python
@@ -302,7 +303,7 @@ def save(
         The path actually written.
 
     Raises:
-        ElhioError: The source carries no media, or the target exists and
+        ElhioError: The source carries no picture, or the target exists and
             `overwrite` is `False`.
     """
     data, resolved_type, name = load_media(

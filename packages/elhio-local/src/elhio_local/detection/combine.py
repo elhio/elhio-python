@@ -44,7 +44,7 @@ def bucket_matches_by_category(
 
     for category, bucket in buckets.items():
         bucket.matches.sort(key=lambda match: match.confidence, reverse=True)
-        bucket.confidence = bucket.matches[0].confidence if bucket.matches else 0
+        bucket.confidence = bucket.matches[0].confidence
         bucket.detected = passes_threshold(category, bucket.confidence)
 
     return buckets
@@ -96,10 +96,8 @@ def merge_category_results(
         source that provided a match. Categories that no source examined
         remain absent from the final dictionary.
     """
-    collected = list(results)
-
     buckets: Dict[str, List[CategoryResult]] = {}
-    for result in collected:
+    for result in results:
         for category, found in result.items():
             buckets.setdefault(category, []).append(found)
 

@@ -1,11 +1,10 @@
 """
 Wording that describes violent or explicit content.
 
-These terms are matched using a lenient case-insensitive substring search over flattened
-metadata text, just like the AI term lists. The entries are deliberately specific and
-mostly consist of multiple words. Short and ambiguous stems are intentionally omitted
-because a fragment like `gore` inadvertently matches the word 'category', and `sex`
-matches 'Sussex'.
+These terms are matched case-insensitively as words of their own over flattened metadata
+text, just like the AI term lists. The entries are deliberately specific and mostly
+consist of multiple words. Short and ambiguous words are intentionally omitted because
+they turn up in ordinary captions.
 """
 
 from __future__ import annotations

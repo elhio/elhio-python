@@ -14,7 +14,6 @@ from .ai_vendors import AI_GENERATOR_VENDORS
 from .camera_terms import (
     CAMERA_MAKE_MODEL_TERMS,
     CAPTURE_SETTING_FIELD_NAMES,
-    GPS_FIELD_NAMES,
     LENS_FIELD_NAMES,
 )
 from .content_terms import EXPLICIT_TERMS, VIOLENCE_TERMS
@@ -27,7 +26,6 @@ __all__ = [
     "CAMERA_SOURCE_TERMS",
     "CAPTURE_SETTING_FIELD_NAMES",
     "EXPLICIT_TERMS",
-    "GPS_FIELD_NAMES",
     "LENS_FIELD_NAMES",
     "TYPICAL_AI_DIMENSIONS",
     "VIOLENCE_TERMS",

@@ -18,17 +18,11 @@ import io
 import struct
 from typing import Any, Dict, Mapping, Optional
 
-import pillow_heif
 from PIL import ExifTags, Image, ImageFile, IptcImagePlugin
 
-from elhio_local.targets import VIDEO_MEDIA_TYPES
+from ...targets import VIDEO_MEDIA_TYPES
 
 __all__ = ["RawImageMetadata", "extract_image_metadata"]
-
-# HEIC needs the same opener that the decoding path registers. Registering is
-# idempotent, so doing it here allows metadata to be read without ever loading the
-# vision model.
-pillow_heif.register_heif_opener()
 
 #: A parsed file's segments keyed by the standard they came from. Missing segments are
 #: absent rather than empty so a detector can distinguish not present from bare.
@@ -317,8 +311,7 @@ def _read_jfif(image: Image.Image) -> Dict[str, Any]:
 
     Returns:
         The JFIF fields, or an empty dictionary when the file has no APP0 segment.
-        Presence is the only thing the signal cares about. The values are carried
-        forward purely for the evidence string.
+        Presence is the only thing the signal cares about.
     """
     if "jfif" not in image.info:
         return {}

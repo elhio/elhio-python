@@ -5,7 +5,7 @@ This is deliberately dependency-free. The client ships with no image or video li
 and adding one just for a cost estimate would be a heavy price. Each parser reads only
 the bytes it needs, so probing a large video does not load it into memory.
 
-Anything that cannot be parsed raises a `ElhioError` naming the file rather than
+Anything that cannot be parsed raises an `ElhioError` naming the file rather than
 guessing. A wrong dimension here becomes a wrong cost estimate.
 """
 
@@ -74,7 +74,7 @@ def _fail(hint: str, reason: str) -> ElhioError:
         reason: What specifically went wrong.
 
     Returns:
-        A `ElhioError` naming the media and providing the explicit arguments to pass
+        An `ElhioError` naming the media and providing the explicit arguments to pass
         instead. Guessing a dimension here would become a wrong cost estimate, so the
         message points at the escape hatch rather than apologizing.
     """

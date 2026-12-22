@@ -62,27 +62,7 @@ class RaisingEngine:
         self.exc = exc
 
     def analyze(self, data: bytes, media_type: str):
-        """Raise the configured exception for a synchronous analysis call."""
-        raise self.exc
-
-    async def analyze_async(self, data: bytes, media_type: str):
-        """Raise the configured exception for an asynchronous analysis call."""
-        raise self.exc
-
-
-class SyncOnlyRaisingEngine:
-    """
-    An engine that fails only during synchronous analysis.
-
-    This is used to test failures occurring within a thread offload where
-    there is no native async entry point.
-    """
-
-    def __init__(self, exc: BaseException):
-        self.exc = exc
-
-    def analyze(self, data: bytes, media_type: str):
-        """Raise the configured exception for a synchronous analysis call."""
+        """Raise the configured exception for an analysis call."""
         raise self.exc
 
 
@@ -91,31 +71,14 @@ class FakeEngine:
 
     def __init__(self, payload=None):
         self.payload = (
-            payload if payload is not None else {"status": "safe", "score": 0.87}
+            payload if payload is not None else [{"label": "safe", "score": 0.87}]
         )
         self.calls = []
 
     def analyze(self, data: bytes, media_type: str):
-        """Record the call and return the mocked payload synchronously."""
+        """Record the call and return the mocked payload."""
         self.calls.append((len(data), media_type))
         return self.payload
-
-    async def analyze_async(self, data: bytes, media_type: str):
-        """Record the call and return the mocked payload asynchronously."""
-        self.calls.append((len(data), media_type))
-        return self.payload
-
-
-class SyncOnlyEngine:
-    """An engine that predates the async API to exercise the thread offload."""
-
-    def __init__(self):
-        self.calls = 0
-
-    def analyze(self, data: bytes, media_type: str):
-        """Record the call and return a fixed analysis payload."""
-        self.calls += 1
-        return {"label": "violence", "score": 0.4}
 
 
 def test_analyze_returns_unified_result():
@@ -157,31 +120,18 @@ def test_engine_is_constructed_once():
     assert len(engine.calls) == 2
 
 
-async def test_analyze_async_uses_native_async():
+async def test_analyze_async_offloads_the_engine_to_a_thread():
     """
-    Ensure async analysis utilizes the native async entry point when available.
+    Verify async analysis runs the synchronous engine and returns the same result.
     """
-    runner = LocalRunner(engine=FakeEngine())
-
-    result = await runner.analyze_async(png_bytes())
-
-    assert result.engine is Engine.LOCAL
-    assert result.scores[0].score == 87
-
-
-async def test_analyze_async_offloads_sync_engine():
-    """
-    Verify async analysis safely offloads an older sync-only engine to a separate
-    thread.
-    """
-    engine = SyncOnlyEngine()
+    engine = FakeEngine()
     runner = LocalRunner(engine=engine)
 
     result = await runner.analyze_async(png_bytes())
 
-    assert engine.calls == 1
-    assert result.scores[0].target.name == "violence"
-    assert result.scores[0].score == 40
+    assert len(engine.calls) == 1
+    assert result.engine is Engine.LOCAL
+    assert result.scores[0].score == 87
 
 
 def test_client_routes_to_local_engine():
@@ -286,23 +236,6 @@ def test_missing_transitive_dependency_is_reported(monkeypatch):
         runner.analyze(png_bytes())
 
 
-def test_engine_without_factory_reports_upgrade(monkeypatch):
-    """
-    Ensure using an older elhio_local missing the required entry point prompts the user
-    to upgrade.
-    """
-    import types
-
-    stub = types.ModuleType("elhio_local")
-    monkeypatch.setitem(sys.modules, "elhio_local", stub)
-
-    runner = LocalRunner()
-    with pytest.raises(
-        LocalEngineNotInstalledError, match="does not expose LocalDetectorEngine"
-    ):
-        runner.analyze(png_bytes())
-
-
 def test_import_elhio_does_not_import_elhio_local():
     """
     Verify that merely importing the elhio package never pulls in the local engine.
@@ -333,18 +266,13 @@ def test_import_elhio_does_not_import_elhio_local():
         (0.5, 50),
         (1.0, 100),
         (0.874, 87),
-        (87, 87),  # already on the 0-100 scale
-        (100, 100),
-        (250, 100),  # clamped
-        (-5, 0),  # clamped
-        ("nonsense", 0),
-        (None, 0),
+        (2.5, 100),  # clamped
+        (-0.05, 0),  # clamped
     ],
 )
 def test_score_normalisation(raw, expected):
     """
-    Check that varying raw engine score formats correctly normalize to a 0-100 integer
-    range.
+    Check that an engine probability converts to the 0-100 integer range of the API.
     """
     assert _score_to_int(raw) == expected
 
@@ -362,27 +290,10 @@ def test_adapt_derives_stable_target_ids():
     Ensure derived local target IDs are consistent and reproducible so callers can key
     off them.
     """
-    first = _adapt({"label": "deepfake", "score": 0.5})
-    second = _adapt({"label": "deepfake", "score": 0.9})
+    first = _adapt([{"label": "deepfake", "score": 0.5}])
+    second = _adapt([{"label": "deepfake", "score": 0.9}])
 
     assert first[0].target.id == second[0].target.id
-
-
-def test_adapt_honours_supplied_target_id():
-    """
-    Verify the adapter preserves an explicit target ID if one is supplied by the engine.
-    """
-    target_id = "44444444-4444-4444-4444-444444444444"
-    items = _adapt({"label": "x", "score": 1, "target_id": target_id})
-
-    assert str(items[0].target.id) == target_id
-
-
-def test_adapt_accepts_the_engines_older_task_id_key():
-    target_id = "55555555-5555-5555-5555-555555555555"
-    items = _adapt({"label": "x", "score": 1, "task_id": target_id})
-
-    assert str(items[0].target.id) == target_id
 
 
 @pytest.mark.parametrize(
@@ -410,7 +321,7 @@ def test_adapt_phrases_the_verdict_as_the_api_does(name, detected, verdict):
     if detected is not None:
         entry["detected"] = detected
 
-    score = _adapt(entry)[0]
+    score = _adapt([entry])[0]
 
     assert score.target.name == name
     assert score.target.description == "Detect it"
@@ -420,17 +331,10 @@ def test_adapt_phrases_the_verdict_as_the_api_does(name, detected, verdict):
 
 def test_adapt_keeps_the_target_ids_of_earlier_releases():
     """Ensure renaming the result shape did not change the IDs derived from labels."""
-    score = _adapt({"label": "AI-Generated", "score": 0.5})[0]
+    score = _adapt([{"label": "AI-Generated", "score": 0.5}])[0]
 
     namespace = UUID("6f9619ff-8b86-d011-b42d-00c04fc964ff")
     assert score.target.id == uuid5(namespace, "AI-Generated")
-
-
-def test_adapt_tolerates_empty_and_junk():
-    """Check that the adapter gracefully skips empty, invalid, or malformed entries."""
-    assert _adapt(None) == []
-    assert _adapt([]) == []
-    assert _adapt(["not a dict"]) == []
 
 
 MAPPINGS = [
@@ -460,20 +364,9 @@ def test_engine_errors_are_mapped(raised, expected):
 @pytest.mark.parametrize(("raised", "expected"), MAPPINGS, ids=MAPPING_IDS)
 async def test_engine_errors_are_mapped_async(raised, expected):
     """
-    Ensure internal elhio_local failures translate correctly during async operations.
+    Ensure internal elhio_local failures translate correctly through the thread offload.
     """
     runner = LocalRunner(engine=RaisingEngine(raised("boom")))
-
-    with pytest.raises(expected):
-        await runner.analyze_async(png_bytes())
-
-
-@pytest.mark.parametrize(("raised", "expected"), MAPPINGS, ids=MAPPING_IDS)
-async def test_engine_errors_are_mapped_through_the_thread_offload(raised, expected):
-    """
-    Ensure error translations survive when a sync engine fails inside a thread offload.
-    """
-    runner = LocalRunner(engine=SyncOnlyRaisingEngine(raised("boom")))
 
     with pytest.raises(expected):
         await runner.analyze_async(png_bytes())
@@ -580,7 +473,7 @@ def test_adapt_carries_the_engines_evidence():
     engine's value.
     """
     items = _adapt(
-        {"label": "AI-Generated", "score": 0.92, "detected": True, "matches": [MATCH]}
+        [{"label": "AI-Generated", "score": 0.92, "detected": True, "matches": [MATCH]}]
     )
 
     assert items[0].detected is True
@@ -592,10 +485,10 @@ def test_adapt_carries_the_engines_evidence():
 
 def test_adapt_leaves_evidence_unset_when_the_engine_reports_none():
     """
-    Ensure that older engine outputs without evidence result in `None` rather than
+    Ensure that engine outputs without evidence result in `None` rather than
     fabricated structures.
     """
-    items = _adapt({"label": "Violence", "score": 0.1})
+    items = _adapt([{"label": "Violence", "score": 0.1}])
 
     assert items[0].detected is None
     assert items[0].matches is None
@@ -607,7 +500,7 @@ def test_adapt_distinguishes_no_evidence_from_no_answer():
     omitted entirely.
     """
     items = _adapt(
-        {"label": "Explicit", "score": 0.0, "detected": False, "matches": []}
+        [{"label": "Explicit", "score": 0.0, "detected": False, "matches": []}]
     )
 
     assert items[0].detected is False
@@ -620,12 +513,14 @@ def test_adapt_tolerates_junk_evidence():
     ones.
     """
     items = _adapt(
-        {
-            "label": "AI-Generated",
-            "score": 0.5,
-            "detected": "yes please",
-            "matches": ["not a dict", {"missing": "everything"}, MATCH],
-        }
+        [
+            {
+                "label": "AI-Generated",
+                "score": 0.5,
+                "detected": "yes please",
+                "matches": ["not a dict", {"missing": "everything"}, MATCH],
+            }
+        ]
     )
 
     assert items[0].detected is None  # not a bool, so no verdict is claimed
@@ -637,7 +532,7 @@ def test_adapt_ignores_matches_that_are_not_a_list():
     Ensure the adapter safely ignores a `matches` structure if it is not formed as a
     list.
     """
-    items = _adapt({"label": "Violence", "score": 0.5, "matches": "nonsense"})
+    items = _adapt([{"label": "Violence", "score": 0.5, "matches": "nonsense"}])
 
     assert items[0].matches is None
 

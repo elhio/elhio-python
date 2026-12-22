@@ -6,8 +6,7 @@ from __future__ import annotations
 
 from typing import Dict
 
-from elhio_local.detection import AI_GENERATED, CategoryResult
-
+from ...detection import AI_GENERATED, CategoryResult
 from .detect import detect_ai_generation
 from .reader import read_manifest_chain
 

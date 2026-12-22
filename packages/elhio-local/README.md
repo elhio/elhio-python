@@ -60,7 +60,7 @@ with ElhioClient(engine="local") as client:
         print(f"{score.target.name}: {score.score}")  # AI-Generated: 71
 ```
 
-The results carry the same targets, verdicts, and 0-100 scores as a check through the Elhio API, so the same code works 
+The results carry the same targets and 0-100 scores, in the same result type, as a check through the Elhio API, so the same code works 
 against either engine. A client configured for the API can also send a single call locally with `client.analyze(source, 
 engine="local")`.
 

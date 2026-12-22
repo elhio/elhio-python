@@ -17,14 +17,13 @@ from .camera_evidence import (
 )
 from .detect import detect_metadata_signals
 from .extract import RawImageMetadata, extract_image_metadata
-from .signals import METADATA_SIGNALS, MetadataSignal
+from .signals import METADATA_SIGNALS
 from .source import MetadataSource
 from .text_match import find_matching_term, flatten_to_searchable_text, has_any_field
 
 __all__ = [
     "METADATA_SIGNALS",
     "CameraEvidence",
-    "MetadataSignal",
     "MetadataSource",
     "RawImageMetadata",
     "collect_camera_evidence",

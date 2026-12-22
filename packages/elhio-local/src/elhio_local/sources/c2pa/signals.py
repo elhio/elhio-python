@@ -9,7 +9,7 @@ a verifiable claim that its signer staked a certificate on.
 
 from __future__ import annotations
 
-from elhio_local.detection import AI_GENERATED, Signal
+from ...detection import AI_GENERATED, Signal
 
 __all__ = ["AI_SIGNALS"]
 

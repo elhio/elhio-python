@@ -65,36 +65,6 @@ packages = ["src/elhio_local"]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "--strict-config"]
 
-[tool.ruff]
-line-length = 88
-src = ["src", "tests"]
-target-version = "py310"
-
-[tool.ruff.format]
-docstring-code-format = true
-docstring-code-line-length = 72
-exclude = ["tests/test_contract.py"]
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM", "D"]
-extend-select = ["D213"]
-ignore = [
-    "UP006",
-    "UP007",
-    "UP035",
-    "UP045",
-    "D200",
-    "D212",
-]
-
-[tool.ruff.lint.pydocstyle]
-convention = "google"
-
-[tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D"]
-"tests/test_contract.py" = ["D", "E501", "SIM105"]
-"scripts/**" = ["D101", "D102", "D103", "D107"]
-
 [tool.mypy]
 packages = ["elhio_local"]
 strict = true

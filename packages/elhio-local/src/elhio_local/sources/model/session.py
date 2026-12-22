@@ -15,7 +15,7 @@ from typing import Optional, Tuple, Union
 
 import onnxruntime as ort
 
-from elhio_local.exceptions import ModelLoadError
+from ...exceptions import ModelLoadError
 
 __all__ = ["MODEL_PATH_ENV", "ModelSession"]
 

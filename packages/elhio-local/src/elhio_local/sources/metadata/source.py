@@ -6,8 +6,7 @@ from __future__ import annotations
 
 from typing import Dict
 
-from elhio_local.detection import CategoryResult
-
+from ...detection import CategoryResult
 from .detect import detect_metadata_signals
 from .extract import extract_image_metadata
 

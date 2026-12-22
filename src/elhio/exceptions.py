@@ -7,8 +7,8 @@ split into two families: those raised locally before a request is sent, and
 `ElhioAPIError` subclasses carrying a status code the server returned.
 
 Catching specific exceptions is worthwhile when the response dictates a different
-action. A `ElhioConflictError` usually means the action was already done, which is
-often benign, while a `ElhioPaymentRequiredError` needs human intervention.
+action. An `ElhioConflictError` usually means the action was already done, which is
+often benign, while an `ElhioPaymentRequiredError` needs human intervention.
 
 The on-device engine forms a third family under `ElhioLocalEngineError`. The
 `elhio-local` package raises its own hierarchy rooted at
@@ -51,7 +51,6 @@ from typing import Any, List, Optional
 from uuid import UUID
 
 __all__ = [
-    "PredictionFailedError",
     "ElhioAPIError",
     "ElhioAuthError",
     "ElhioConflictError",
@@ -68,6 +67,7 @@ __all__ = [
     "ElhioUploadError",
     "ElhioValidationError",
     "LocalEngineNotInstalledError",
+    "PredictionFailedError",
     "UnsupportedMediaTypeError",
 ]
 

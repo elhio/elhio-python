@@ -17,10 +17,16 @@ from typing import Dict, FrozenSet, Optional, Sequence, Union
 
 import numpy as np
 
-from elhio_local.detection import CategoryResult, SignalMatch, passes_threshold
-from elhio_local.exceptions import ModelLoadError
-from elhio_local.targets import TARGETS, VIDEO_MEDIA_TYPES
-
+from ...detection import (
+    AI_GENERATED,
+    EXPLICIT,
+    VIOLENT,
+    CategoryResult,
+    SignalMatch,
+    passes_threshold,
+)
+from ...exceptions import ModelLoadError
+from ...targets import TARGETS, VIDEO_MEDIA_TYPES
 from .decode import load_frames
 from .session import ModelSession
 from .transform import to_tensor
@@ -33,16 +39,16 @@ AGGREGATORS: FrozenSet[str] = frozenset({"max", "mean"})
 #: The evidence direction a model score points in per category depending on whether it
 #: fired.
 _KINDS = {
-    "aiGenerated": ("aiGenerated", "authentic"),
-    "violent": ("violence", "safe"),
-    "explicit": ("explicit", "safe"),
+    AI_GENERATED: ("aiGenerated", "authentic"),
+    VIOLENT: ("violence", "safe"),
+    EXPLICIT: ("explicit", "safe"),
 }
 
 #: Maps how the model names itself in an evidence list per category.
 _LABELS = {
-    "aiGenerated": "Local AI Model",
-    "violent": "Local Violence Model",
-    "explicit": "Local Explicit Model",
+    AI_GENERATED: "Local AI Model",
+    VIOLENT: "Local Violence Model",
+    EXPLICIT: "Local Explicit Model",
 }
 
 
@@ -186,7 +192,7 @@ def _sigmoid(logit: float) -> float:
         logit: The unbounded output from a single model head.
 
     Returns:
-        The logistic value of the logit clamped between 0.0 and 1.0.
+        The logistic value of the logit, between 0.0 and 1.0.
     """
     if logit >= 0.0:
         return 1.0 / (1.0 + math.exp(-logit))

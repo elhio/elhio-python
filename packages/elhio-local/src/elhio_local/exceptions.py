@@ -1,11 +1,11 @@
 """
 Everything this package raises under one base class.
 
-The Elhio client calls `LocalDetectorEngine.analyze` without a standard try and except
-block. Because of this, whatever escapes reaches the caller verbatim. Raising only
-`ElhioLocalError` subclasses keeps this surface small enough to catch easily. For
-example, a corrupt JPEG must not surface as a raw `PIL.UnidentifiedImageError`, and a
-bad model must not surface as a raw `onnxruntime` error.
+The Elhio client translates each `ElhioLocalError` subclass by name into its own
+hierarchy and lets anything else through untouched. Raising only these subclasses keeps
+that surface small enough to catch easily. For example, a corrupt JPEG must not surface
+as a raw `PIL.UnidentifiedImageError`, and a bad model must not surface as a raw
+`onnxruntime` error.
 """
 
 from __future__ import annotations
@@ -29,11 +29,10 @@ class ElhioLocalError(Exception):
 
 class ModelLoadError(ElhioLocalError):
     """
-    The ONNX model could not be found, read, or loaded into a session.
+    The ONNX model could not be found, read, loaded into a session, or run.
 
-    This is raised on first use rather than during construction. The client turns any
-    constructor failure into a message saying the engine is not installed. This would be
-    misleading advice for a model file that is merely missing or corrupt.
+    This is raised on first use rather than during construction, which never touches
+    the model file.
     """
 
 

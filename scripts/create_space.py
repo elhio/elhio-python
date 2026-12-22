@@ -106,7 +106,7 @@ def main() -> int:
             print(f"\nCreated: {space.id}")
             print(f"  name    {space.name}")
             print(f"  public  {space.is_public}")
-            print(f"  targets   {', '.join(space.enabled_target_names) or '-'}")
+            print(f"  targets {', '.join(space.enabled_target_names) or '-'}")
             print(f"\nPut this in .env as ELHIO_SPACE_ID={space.id}")
     except ElhioError as exc:
         print(f"\nFAILED: {type(exc).__name__}: {exc}", file=sys.stderr)

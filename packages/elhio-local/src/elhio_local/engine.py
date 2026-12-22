@@ -27,10 +27,9 @@ import os
 from typing import Any, Dict, List, Optional, Union
 
 from .detection import CategoryResult, merge_category_results, passes_threshold
-from .exceptions import UnsupportedMediaError
 from .sources import C2paSource, MetadataSource, ModelSource, Source
 from .sources.model import AGGREGATORS
-from .targets import SUPPORTED_MEDIA_TYPES, TARGETS, Target
+from .targets import SUPPORTED_MEDIA_TYPES, TARGETS, Target, unsupported_media
 
 __all__ = ["LocalDetectorEngine"]
 
@@ -40,10 +39,8 @@ class LocalDetectorEngine:
     Scores media on-device against provenance, metadata, and the bundled model.
 
     Constructing this engine is lightweight and never touches the filesystem. The ONNX
-    session is built on the first `analyze` call that needs it and reused afterwards.
-    This lazy loading is deliberate. It ensures that model loading issues are raised
-    during analysis rather than at initialization, preventing the main client from
-    misinterpreting a corrupt model file as a missing installation.
+    session is built on the first `analyze` call that needs it and reused afterwards,
+    so an engine that only ever reads provenance and metadata never pays for it.
 
     Example:
         ```python
@@ -149,11 +146,7 @@ class LocalDetectorEngine:
                 be decoded.
         """
         if media_type not in SUPPORTED_MEDIA_TYPES:
-            supported = ", ".join(sorted(SUPPORTED_MEDIA_TYPES))
-            raise UnsupportedMediaError(
-                f"{media_type!r} is not supported by the local engine. "
-                f"Supported: {supported}."
-            )
+            raise unsupported_media(media_type)
 
         found = merge_category_results(
             source.analyze(data, media_type) for source in self.sources
@@ -172,10 +165,8 @@ class LocalDetectorEngine:
                 target's category.
 
         Returns:
-            One result entry with the `score` constrained to the unit interval.
-            That specific range is critical because the Elhio client rescales
-            by value, meaning an integer `1` would be misread as full confidence
-            rather than one percent.
+            One result entry with the `score` constrained to the unit interval,
+            which is the range the Elhio client converts from.
         """
         confidence = evidence.confidence if evidence else 0.0
         matches = evidence.matches if evidence else []

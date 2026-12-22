@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import FrozenSet, Tuple
 
 from .detection import AI_GENERATED, EXPLICIT, VIOLENT
+from .exceptions import UnsupportedMediaError
 
 __all__ = [
     "IMAGE_MEDIA_TYPES",
@@ -21,6 +22,7 @@ __all__ = [
     "TARGETS",
     "VIDEO_MEDIA_TYPES",
     "Target",
+    "unsupported_media",
 ]
 
 
@@ -89,3 +91,19 @@ VIDEO_MEDIA_TYPES: FrozenSet[str] = frozenset(
 
 #: Every media type the Elhio client can forward without filtering by engine capability.
 SUPPORTED_MEDIA_TYPES: FrozenSet[str] = IMAGE_MEDIA_TYPES | VIDEO_MEDIA_TYPES
+
+
+def unsupported_media(media_type: str) -> UnsupportedMediaError:
+    """
+    Word the error for a media type the engine cannot score.
+
+    Args:
+        media_type: The MIME type that was asked for.
+
+    Returns:
+        The error to raise, which lists the supported types.
+    """
+    supported = ", ".join(sorted(SUPPORTED_MEDIA_TYPES))
+    return UnsupportedMediaError(
+        f"{media_type!r} is not supported by the local engine. Supported: {supported}."
+    )

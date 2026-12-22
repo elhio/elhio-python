@@ -97,7 +97,7 @@ def print_space(client: ElhioClient, space_id: str, media: Path) -> None:
     print(f"  predictor  {space.predictor_name} (x{space.predictor_multiplier})")
     print(f"  max media  {space.max_media_size or '-'} bytes")
     print(f"  media      {media_kinds}")
-    print(f"  targets      {targets}")
+    print(f"  targets    {targets}")
 
     print(f"\nEstimated cost: {client.estimate_tokens(media, space_id=space_id)}")
     print("  An estimate: the API reserves the minimum, payed_tokens is final.")

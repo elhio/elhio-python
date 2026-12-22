@@ -17,7 +17,7 @@ from .exceptions import ElhioError
 from .filters import IdLike
 from .local import LocalRunner
 from .media import MediaSource, resolve_media
-from .models import DetectionResult, Engine, MediaType, coerce_enum
+from .models import DetectionResult, Engine, MediaType, PredictionDetail, coerce_enum
 from .predictions import (
     DEFAULT_POLL_INTERVAL,
     DEFAULT_POLL_TIMEOUT,
@@ -214,6 +214,23 @@ class _ClientBase:
         if info.media_type.value.startswith("video/"):
             dimensions["duration_seconds"] = info.duration_seconds
         return dimensions
+
+    @staticmethod
+    def _api_result(detail: PredictionDetail) -> DetectionResult:
+        """
+        Phrase a finished prediction as the result `analyze` returns.
+
+        Returns:
+            The scores, overlays and media of the prediction with `engine=API`.
+        """
+        return DetectionResult(
+            engine=Engine.API,
+            scores=detail.scores,
+            prediction_id=detail.id,
+            overlays=detail.overlays,
+            media_url=detail.media_url,
+            media_expires_at=detail.media_expires_at,
+        )
 
     @staticmethod
     def _resolve_estimate_inputs(
@@ -444,15 +461,7 @@ class ElhioClient(_ClientBase):
             prediction.id, interval=poll_interval, timeout=timeout
         )
 
-        detail = self.predictions.get(prediction.id)
-        return DetectionResult(
-            engine=Engine.API,
-            scores=detail.scores,
-            prediction_id=prediction.id,
-            overlays=detail.overlays,
-            media_url=detail.media_url,
-            media_expires_at=detail.media_expires_at,
-        )
+        return self._api_result(self.predictions.get(prediction.id))
 
     def estimate_tokens(
         self,
@@ -703,15 +712,7 @@ class AsyncElhioClient(_ClientBase):
             prediction.id, interval=poll_interval, timeout=timeout
         )
 
-        detail = await self.predictions.get(prediction.id)
-        return DetectionResult(
-            engine=Engine.API,
-            scores=detail.scores,
-            prediction_id=prediction.id,
-            overlays=detail.overlays,
-            media_url=detail.media_url,
-            media_expires_at=detail.media_expires_at,
-        )
+        return self._api_result(await self.predictions.get(prediction.id))
 
     async def estimate_tokens(
         self,

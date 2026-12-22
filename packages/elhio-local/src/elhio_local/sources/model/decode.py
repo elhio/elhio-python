@@ -16,19 +16,10 @@ import contextlib
 import io
 from typing import Any, Iterator, List, Optional
 
-import pillow_heif
 from PIL import Image, ImageOps
 
-from elhio_local.exceptions import (
-    ElhioLocalError,
-    MediaDecodeError,
-    UnsupportedMediaError,
-)
-from elhio_local.targets import (
-    IMAGE_MEDIA_TYPES,
-    SUPPORTED_MEDIA_TYPES,
-    VIDEO_MEDIA_TYPES,
-)
+from ...exceptions import ElhioLocalError, MediaDecodeError
+from ...targets import IMAGE_MEDIA_TYPES, VIDEO_MEDIA_TYPES, unsupported_media
 
 __all__ = ["load_frames"]
 
@@ -41,10 +32,6 @@ _MAX_SEQUENTIAL_FRAMES = 900
 # Keyframes are rarely farther apart, so a seek would mostly land behind the frame the
 # decoder already holds and decode the same stretch again.
 _SEEK_GAP_SECONDS = 4.0
-
-# Pillow cannot decode HEIC unaided. Registering the opener here ensures HEIC
-# flows through exactly the same still image path as everything else.
-pillow_heif.register_heif_opener()
 
 
 def load_frames(
@@ -74,10 +61,7 @@ def load_frames(
     if media_type in VIDEO_MEDIA_TYPES:
         return _load_video_frames(data, max_frames=max_frames)
 
-    supported = ", ".join(sorted(SUPPORTED_MEDIA_TYPES))
-    raise UnsupportedMediaError(
-        f"{media_type!r} is not supported by the local engine. Supported: {supported}."
-    )
+    raise unsupported_media(media_type)
 
 
 def _load_image(data: bytes) -> Image.Image:

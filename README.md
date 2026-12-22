@@ -28,7 +28,7 @@ runners, shares, and reactions. We also include token estimation, so you can pri
 ## Installation
 
 You can install the client in two ways, depending on whether you want to rely purely on the Elhio API or include the 
-local fallback engine.
+local engine.
 
 ### API Only (Standard)
 

@@ -30,8 +30,7 @@ from .models import (
     SharePage,
     ShareStatus,
     SortOrder,
-    prediction_id_of,
-    scores_of,
+    resolve_result_source,
 )
 from .transport import AsyncTransport, SyncTransport
 
@@ -148,9 +147,6 @@ class _SharesBase:
         """
         Get the prediction id while checking the item really belongs to this result.
 
-        The membership check is the local stand-in for the API 400 `Invalid target`
-        error, which it raises when the target is absent from the prediction results.
-
         Args:
             source: A result from `analyze()` or `predictions.get()`.
             item: The score being shared.
@@ -162,23 +158,13 @@ class _SharesBase:
             ElhioError: If the source came from the local engine, meaning no prediction
                 exists on the server, or if the item belongs to a different prediction.
         """
-        prediction_id = prediction_id_of(source)
-        if prediction_id is None:
-            raise ElhioError(
-                "This result came from the local engine, so no prediction exists on "
-                "the server to share. Shares apply to API results only."
-            )
-
-        known = scores_of(source)
-        if not any(existing.target.id == item.target.id for existing in known):
-            available = (
-                ", ".join(str(existing.target.id) for existing in known) or "none"
-            )
-            raise ElhioError(
-                f"target_id {item.target.id} is not part of this prediction's results "
-                f"(available: {available}). Only a completed prediction can be shared."
-            )
-        return prediction_id
+        return resolve_result_source(
+            source,
+            item,
+            action="share",
+            resource="Shares",
+            hint="Only a completed prediction can be shared.",
+        )
 
 
 class Shares(_SharesBase):

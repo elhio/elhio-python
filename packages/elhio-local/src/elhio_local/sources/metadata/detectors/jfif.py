@@ -11,8 +11,7 @@ from __future__ import annotations
 
 from typing import List
 
-from elhio_local.detection import SignalMatch
-
+from ....detection import SignalMatch
 from ..extract import RawImageMetadata
 from ..signals import METADATA_SIGNALS
 

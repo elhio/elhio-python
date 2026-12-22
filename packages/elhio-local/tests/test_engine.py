@@ -26,8 +26,8 @@ class TestConstruction:
         """
         Ensure no models are loaded during construction.
 
-        The client reports any constructor failure as a missing installation,
-        so model loading problems must not surface here.
+        Construction never touches the model file, so model loading problems
+        surface on the first analysis instead.
         """
         engine = LocalDetectorEngine()
 

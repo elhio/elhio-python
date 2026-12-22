@@ -11,8 +11,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, Optional, Tuple
 
-from elhio_local.detection import SignalMatch
-
+from ...detection import SignalMatch
 from .digital_source_types import is_ai_digital_source_type
 from .manifest_actions import Manifest, get_actions, get_software_agent_name
 from .metadata_markers import contains_generative_ai_marker

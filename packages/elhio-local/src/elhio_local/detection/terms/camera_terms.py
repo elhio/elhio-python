@@ -14,7 +14,6 @@ from typing import Tuple
 __all__ = [
     "CAMERA_MAKE_MODEL_TERMS",
     "CAPTURE_SETTING_FIELD_NAMES",
-    "GPS_FIELD_NAMES",
     "LENS_FIELD_NAMES",
 ]
 
@@ -64,13 +63,4 @@ CAPTURE_SETTING_FIELD_NAMES: Tuple[str, ...] = (
     "flash",
     "whitebalance",
     "meteringmode",
-)
-
-#: Field names denoting real-world coordinates.
-GPS_FIELD_NAMES: Tuple[str, ...] = (
-    "gps",
-    "latitude",
-    "longitude",
-    "gpslatitude",
-    "gpslongitude",
 )

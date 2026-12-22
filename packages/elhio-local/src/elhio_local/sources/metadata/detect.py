@@ -6,12 +6,11 @@ from __future__ import annotations
 
 from typing import Callable, Dict, List, Tuple
 
-from elhio_local.detection import (
+from ...detection import (
     CategoryResult,
     SignalMatch,
     bucket_matches_by_category,
 )
-
 from .detectors import (
     detect_exif_signals,
     detect_icc_signals,

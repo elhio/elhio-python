@@ -10,12 +10,11 @@ from __future__ import annotations
 
 from typing import List
 
-from elhio_local.detection import SignalMatch
-from elhio_local.detection.terms import AI_GENERATOR_VENDORS
-
+from ....detection import SignalMatch
+from ....detection.terms import AI_GENERATOR_VENDORS
 from ..extract import RawImageMetadata
 from ..signals import METADATA_SIGNALS
-from ..text_match import find_matching_term
+from ..text_match import match_term
 
 __all__ = ["detect_icc_signals"]
 
@@ -31,18 +30,9 @@ def detect_icc_signals(metadata: RawImageMetadata) -> List[SignalMatch]:
         A list containing the ICC signal if a known vendor names itself in the profile,
         or an empty list otherwise.
     """
-    icc = metadata.get("icc")
-    if not icc:
-        return []
-
-    vendor = find_matching_term(icc, AI_GENERATOR_VENDORS)
-    if not vendor:
-        return []
-
-    return [
-        SignalMatch.of(
-            METADATA_SIGNALS.icc_vendor_profile,
-            f'ICC profile description matches known AI vendor "{vendor}"',
-            "metadata",
-        )
-    ]
+    return match_term(
+        metadata.get("icc"),
+        AI_GENERATOR_VENDORS,
+        METADATA_SIGNALS.icc_vendor_profile,
+        'ICC profile description matches known AI vendor "{term}"',
+    )

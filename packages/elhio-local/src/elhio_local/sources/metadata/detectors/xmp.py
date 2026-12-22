@@ -11,12 +11,11 @@ from __future__ import annotations
 
 from typing import List
 
-from elhio_local.detection import SignalMatch
-from elhio_local.detection.terms import AI_GENERATOR_VENDORS, AI_SOURCE_TERMS
-
+from ....detection import SignalMatch
+from ....detection.terms import AI_GENERATOR_VENDORS, AI_SOURCE_TERMS
 from ..extract import RawImageMetadata
 from ..signals import METADATA_SIGNALS
-from ..text_match import find_matching_term
+from ..text_match import match_term
 from .content_scan import scan_content_terms
 
 __all__ = ["detect_xmp_signals"]
@@ -36,34 +35,22 @@ def detect_xmp_signals(metadata: RawImageMetadata) -> List[SignalMatch]:
     if not xmp:
         return []
 
-    matches: List[SignalMatch] = []
-
-    generator_vendor = find_matching_term(xmp, AI_GENERATOR_VENDORS)
-    if generator_vendor:
-        matches.append(
-            SignalMatch.of(
-                METADATA_SIGNALS.xmp_generator_vendor,
-                f'XMP metadata matches known AI vendor "{generator_vendor}"',
-                "metadata",
-            )
-        )
-
-    source_term = find_matching_term(xmp, AI_SOURCE_TERMS)
-    if source_term:
-        matches.append(
-            SignalMatch.of(
-                METADATA_SIGNALS.xmp_source_terms,
-                f'XMP metadata contains AI source/generation term "{source_term}"',
-                "metadata",
-            )
-        )
-
-    matches.extend(
-        scan_content_terms(
+    return [
+        *match_term(
+            xmp,
+            AI_GENERATOR_VENDORS,
+            METADATA_SIGNALS.xmp_generator_vendor,
+            'XMP metadata matches known AI vendor "{term}"',
+        ),
+        *match_term(
+            xmp,
+            AI_SOURCE_TERMS,
+            METADATA_SIGNALS.xmp_source_terms,
+            'XMP metadata contains AI source/generation term "{term}"',
+        ),
+        *scan_content_terms(
             xmp,
             METADATA_SIGNALS.xmp_violent_content,
             METADATA_SIGNALS.xmp_explicit_content,
-        )
-    )
-
-    return matches
+        ),
+    ]

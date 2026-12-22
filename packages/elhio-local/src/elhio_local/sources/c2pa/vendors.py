@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from elhio_local.detection.terms import AI_GENERATOR_VENDORS, contains_term
+from ...detection.terms import AI_GENERATOR_VENDORS, contains_term
 
 __all__ = ["matches_known_ai_vendor"]
 
@@ -28,8 +28,8 @@ def matches_known_ai_vendor(text: Any) -> Optional[str]:
             match.
 
     Returns:
-        The vendor fragment that matched so the caller can quote it as evidence, or
-            `None` if no match is found.
+        The vendor that matched so the caller can quote it as evidence, or `None` if
+        no match is found.
     """
     if not text or not isinstance(text, str):
         return None

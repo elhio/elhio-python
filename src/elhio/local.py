@@ -129,12 +129,12 @@ class LocalEngine(Protocol):
     """
     The contract this package expects of the local engine.
 
-    `elhio-local` is still in development. Coding against this protocol
-    keeps the adapter stable while that repo settles. It also lets the tests
-    substitute a fake engine so they can run without the ONNX runtime installed.
+    Coding against this protocol keeps the `elhio_local` types out of this package. It
+    also lets the tests substitute a fake engine so they can run without the ONNX
+    runtime installed.
     """
 
-    def analyze(self, data: bytes, media_type: str) -> Dict[str, Any]:
+    def analyze(self, data: bytes, media_type: str) -> List[Dict[str, Any]]:
         """
         Score media bytes.
 
@@ -143,26 +143,12 @@ class LocalEngine(Protocol):
             media_type: Its MIME type.
 
         Returns:
-            Raw engine output that will be adapted by this module into the shared result
-            shape.
-        """
-        ...
-
-    async def analyze_async(self, data: bytes, media_type: str) -> Dict[str, Any]:
-        """
-        Score media bytes without blocking the event loop.
-
-        Args:
-            data: The media to analyse.
-            media_type: Its MIME type.
-
-        Returns:
-            Raw engine output, the same as what `analyze` returns.
+            One entry per target, which this module adapts into the shared result shape.
         """
         ...
 
 
-def _load_engine(model_path: Optional[str] = None) -> Any:
+def _load_engine(model_path: Optional[str] = None) -> LocalEngine:
     """
     Import and construct the local engine.
 
@@ -201,36 +187,21 @@ def _load_engine(model_path: Optional[str] = None) -> Any:
             f"\n\n(original error: {exc})"
         ) from exc
 
-    factory = getattr(elhio_local, "LocalDetectorEngine", None)
-    if factory is None:
-        raise LocalEngineNotInstalledError(
-            "The installed elhio-local does not expose LocalDetectorEngine. "
-            "Upgrade it with: pip install --upgrade 'elhio[local]'"
-        )
-    return factory(model_path) if model_path is not None else factory()
+    engine: LocalEngine = elhio_local.LocalDetectorEngine(model_path)
+    return engine
 
 
-def _score_to_int(value: Any) -> int:
+def _score_to_int(value: float) -> int:
     """
-    Normalize an engine score to the 0-100 integer scale of the API.
-
-    The engine reports a 0-1 probability while the Elhio API reports 0-100. A value that
-    fits in the unit interval is rescaled. Anything already above 1 is assumed to be on
-    the 0-100 scale and is simply clamped.
+    Convert an engine score to the 0-100 integer scale of the API.
 
     Args:
-        value: The raw score from the engine.
+        value: The probability the engine reported, from 0.0 to 1.0.
 
     Returns:
         An integer between 0 and 100.
     """
-    try:
-        numeric = float(value)
-    except (TypeError, ValueError):
-        return 0
-    if 0.0 <= numeric <= 1.0:
-        numeric *= 100.0
-    return max(0, min(100, round(numeric)))
+    return max(0, min(100, round(value * 100)))
 
 
 def _matches(value: Any) -> Optional[List[DetectionMatch]]:
@@ -277,51 +248,34 @@ def _verdict(name: str, detected: Optional[bool]) -> str:
     return verdicts[0] if detected else verdicts[1]
 
 
-def _adapt(raw: Any) -> List[PredictionScore]:
+def _adapt(raw: List[Dict[str, Any]]) -> List[PredictionScore]:
     """
     Turn raw engine output into the scores the Elhio API returns.
 
-    This function accepts either a single mapping or a sequence of them because the
-    engine output shape is not yet frozen. The engine reports the target under
-    `label`, which becomes the score's `target`, and its decision under `detected`,
-    which becomes the verdict in `label`. The `detected` and `matches` fields are
-    carried through when the engine reports them and left as `None` when it does not,
-    matching the behavior of the API path.
+    The engine reports the target under `label`, which becomes the score's `target`,
+    and its decision under `detected`, which becomes the verdict in `label`. The
+    `detected` and `matches` fields are carried through when the engine reports them
+    and left as `None` when it does not, matching the behavior of the API path.
 
     Args:
-        raw: The raw output returned by the engine.
+        raw: The raw output returned by the engine, one entry per target.
 
     Returns:
         A list of standardized `PredictionScore` objects.
     """
-    if raw is None:
-        return []
-    entries = raw if isinstance(raw, (list, tuple)) else [raw]
-
     scores: List[PredictionScore] = []
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        name = str(entry.get("label") or entry.get("status") or "unknown")
-        # the engine may still name it `task_id`, the API's name before the rename
-        raw_target_id = entry.get("target_id") or entry.get("task_id")
-        try:
-            target_id = (
-                UUID(str(raw_target_id))
-                if raw_target_id
-                else uuid5(_LOCAL_TARGET_NAMESPACE, name)
-            )
-        except ValueError:
-            target_id = uuid5(_LOCAL_TARGET_NAMESPACE, name)
-
+    for entry in raw:
+        name = entry["label"]
         raw_detected = entry.get("detected")
         detected = raw_detected if isinstance(raw_detected, bool) else None
         scores.append(
             PredictionScore(
                 target=PredictionTargetRef(
-                    id=target_id, name=name, description=entry.get("description")
+                    id=uuid5(_LOCAL_TARGET_NAMESPACE, name),
+                    name=name,
+                    description=entry.get("description"),
                 ),
-                score=_score_to_int(entry.get("score")),
+                score=_score_to_int(entry["score"]),
                 label=_verdict(name, detected),
                 detected=detected,
                 matches=_matches(entry.get("matches")),
@@ -340,7 +294,10 @@ class LocalRunner:
     """
 
     def __init__(
-        self, *, model_path: Optional[str] = None, engine: Optional[Any] = None
+        self,
+        *,
+        model_path: Optional[str] = None,
+        engine: Optional[LocalEngine] = None,
     ) -> None:
         """
         Prepare a runner without loading anything yet.
@@ -355,7 +312,7 @@ class LocalRunner:
         self._model_path = model_path
         self._engine = engine
 
-    def _ensure_engine(self) -> Any:
+    def _ensure_engine(self) -> LocalEngine:
         """
         Load the engine on first use and reuse it subsequently.
 
@@ -433,21 +390,15 @@ class LocalRunner:
             ElhioLocalEngineError: Any other failure that occurs inside the engine.
 
         Note:
-            If an engine offers no async entry point, the work is offloaded to a thread.
-            This ensures that inference never stalls the event loop.
+            The engine is synchronous, so the work is offloaded to a thread. This
+            ensures that inference never stalls the event loop.
         """
         data, resolved_type, _ = resolve_media(
             source, media_type=media_type, filename=filename
         )
         with _mapped_local_errors():
             engine = self._ensure_engine()
-
-            analyze_async = getattr(engine, "analyze_async", None)
-            if analyze_async is not None:
-                raw = await analyze_async(data, resolved_type.value)
-            else:
-                # engine is sync-only: offload so inference does not stall the loop
-                raw = await asyncio.to_thread(engine.analyze, data, resolved_type.value)
+            raw = await asyncio.to_thread(engine.analyze, data, resolved_type.value)
 
         return DetectionResult(
             engine=Engine.LOCAL, scores=_adapt(raw), prediction_id=None

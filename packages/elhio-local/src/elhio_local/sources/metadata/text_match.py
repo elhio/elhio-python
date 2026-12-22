@@ -10,11 +10,17 @@ and search that string. Keys are flattened alongside values because a field name
 
 from __future__ import annotations
 
-from typing import Any, Iterable, Mapping, Optional
+from typing import Any, Iterable, List, Mapping, Optional
 
-from elhio_local.detection.terms import contains_term
+from ...detection import Signal, SignalMatch
+from ...detection.terms import contains_term
 
-__all__ = ["find_matching_term", "flatten_to_searchable_text", "has_any_field"]
+__all__ = [
+    "find_matching_term",
+    "flatten_to_searchable_text",
+    "has_any_field",
+    "match_term",
+]
 
 #: The maximum depth to walk a nested segment. This stops a cyclic or pathologically
 #: nested structure from running away.
@@ -74,6 +80,27 @@ def find_matching_term(segment: Any, terms: Iterable[str]) -> Optional[str]:
         return None
     haystack = flatten_to_searchable_text(segment).lower()
     return next((term for term in terms if contains_term(haystack, term.lower())), None)
+
+
+def match_term(
+    segment: Any, terms: Iterable[str], signal: Signal, evidence: str
+) -> List[SignalMatch]:
+    """
+    Emit a signal when a metadata segment mentions one of several terms.
+
+    Args:
+        segment: The segment to search.
+        terms: The terms to look for in priority order.
+        signal: The signal to emit.
+        evidence: The evidence wording, in which `{term}` stands for the term found.
+
+    Returns:
+        A list holding the match, or an empty list when no term was found.
+    """
+    term = find_matching_term(segment, terms)
+    if term is None:
+        return []
+    return [SignalMatch.of(signal, evidence.format(term=term), "metadata")]
 
 
 def has_any_field(segment: Any, field_names: Iterable[str]) -> bool:

@@ -24,8 +24,7 @@ from .models import (
     Reaction,
     ResultSource,
     ensure_bool,
-    prediction_id_of,
-    scores_of,
+    resolve_result_source,
 )
 from .transport import AsyncTransport, SyncTransport
 
@@ -117,23 +116,9 @@ class _ReactionsBase:
             ElhioError: If the source came from the local engine, meaning no prediction
                 exists on the server, or if the item belongs to a different prediction.
         """
-        prediction_id = prediction_id_of(source)
-        if prediction_id is None:
-            raise ElhioError(
-                "This result came from the local engine, so no prediction exists on "
-                "the server to react to. Reactions apply to API results only."
-            )
-
-        known = scores_of(source)
-        if not any(existing.target.id == item.target.id for existing in known):
-            available = (
-                ", ".join(str(existing.target.id) for existing in known) or "none"
-            )
-            raise ElhioError(
-                f"target_id {item.target.id} is not part of this prediction's results "
-                f"(available: {available})."
-            )
-        return prediction_id
+        return resolve_result_source(
+            source, item, action="react to", resource="Reactions"
+        )
 
 
 class Reactions(_ReactionsBase):

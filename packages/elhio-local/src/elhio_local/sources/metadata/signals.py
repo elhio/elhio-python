@@ -1,35 +1,15 @@
 """
 The catalogue of metadata heuristics and the weight each one carries.
 
-Every entry names what is being looked for in the category field, where it is looked for
-in the standard field, which parameters are inspected, and how much confidence it
-carries.
+Every entry names what is being looked for in the category field and how much confidence
+it carries. Its id starts with the segment it is read from.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Tuple
+from ...detection import AI_GENERATED, EXPLICIT, VIOLENT, Signal
 
-from elhio_local.detection import AI_GENERATED, EXPLICIT, VIOLENT, Signal
-
-__all__ = ["METADATA_SIGNALS", "MetadataSignal"]
-
-
-@dataclass(frozen=True)
-class MetadataSignal(Signal):
-    """
-    A signal read out of an embedded metadata segment.
-
-    Attributes:
-        standard: The segment it is read from.
-        parameters: The exact field names inspected. This is carried for documentation
-            so the catalogue answers what it looks at without requiring a read of the
-            detector itself.
-    """
-
-    standard: str = ""
-    parameters: Tuple[str, ...] = ()
+__all__ = ["METADATA_SIGNALS"]
 
 
 class METADATA_SIGNALS:  # noqa: N801
@@ -40,16 +20,14 @@ class METADATA_SIGNALS:  # noqa: N801
     browser extension keys into by the same names.
     """
 
-    exif_software_vendor = MetadataSignal(
+    exif_software_vendor = Signal(
         id="exif.software.vendor",
         category=AI_GENERATED,
         label="AI tool name in EXIF Software field",
         description="The EXIF Software tag names a known AI image generator",
         confidence=85,
-        standard="exif",
-        parameters=("Software",),
     )
-    exif_generation_parameters = MetadataSignal(
+    exif_generation_parameters = Signal(
         id="exif.source.terms",
         category=AI_GENERATED,
         label="Generation parameters in EXIF comment fields",
@@ -58,10 +36,8 @@ class METADATA_SIGNALS:  # noqa: N801
             "parameters (prompt, seed, sampler, ...)"
         ),
         confidence=90,
-        standard="exif",
-        parameters=("UserComment", "ImageDescription", "XPComment"),
     )
-    exif_typical_ai_dimension = MetadataSignal(
+    exif_typical_ai_dimension = Signal(
         id="exif.dimension.typical",
         category=AI_GENERATED,
         label="Typical AI image dimensions",
@@ -70,10 +46,8 @@ class METADATA_SIGNALS:  # noqa: N801
             "(weak on its own)"
         ),
         confidence=20,
-        standard="exif",
-        parameters=("ExifImageWidth", "ExifImageHeight", "ImageWidth", "ImageHeight"),
     )
-    exif_camera_capture = MetadataSignal(
+    exif_camera_capture = Signal(
         id="exif.camera.capture",
         category=AI_GENERATED,
         label="Real camera capture evidence",
@@ -83,32 +57,16 @@ class METADATA_SIGNALS:  # noqa: N801
         ),
         confidence=5,
         kind="authentic",
-        standard="exif",
-        parameters=(
-            "Make",
-            "Model",
-            "LensModel",
-            "LensMake",
-            "FocalLength",
-            "ExposureTime",
-            "FNumber",
-            "ISO",
-            "Flash",
-            "WhiteBalance",
-            "MeteringMode",
-        ),
     )
-    exif_gps = MetadataSignal(
+    exif_gps = Signal(
         id="exif.gps.present",
         category=AI_GENERATED,
         label="GPS location data present",
         description="Real-world GPS coordinates are rarely embedded by AI generators",
         confidence=5,
         kind="authentic",
-        standard="exif",
-        parameters=("GPSLatitude", "GPSLongitude", "GPSAltitude"),
     )
-    xmp_generator_vendor = MetadataSignal(
+    xmp_generator_vendor = Signal(
         id="xmp.creatorTool.vendor",
         category=AI_GENERATED,
         label="AI tool name in XMP CreatorTool/History",
@@ -117,16 +75,8 @@ class METADATA_SIGNALS:  # noqa: N801
             "generator"
         ),
         confidence=90,
-        standard="xmp",
-        parameters=(
-            "CreatorTool",
-            "History",
-            "DerivedFrom",
-            "DocumentID",
-            "InstanceID",
-        ),
     )
-    xmp_source_terms = MetadataSignal(
+    xmp_source_terms = Signal(
         id="xmp.source.terms",
         category=AI_GENERATED,
         label="Generation parameters or AI source terms in XMP",
@@ -135,10 +85,8 @@ class METADATA_SIGNALS:  # noqa: N801
             'explicit "AI generated" wording'
         ),
         confidence=90,
-        standard="xmp",
-        parameters=("dc:description", "DigitalSourceType", "Source"),
     )
-    iptc_generator_vendor = MetadataSignal(
+    iptc_generator_vendor = Signal(
         id="iptc.fields.vendor",
         category=AI_GENERATED,
         label="AI tool name in IPTC caption/credit fields",
@@ -147,20 +95,16 @@ class METADATA_SIGNALS:  # noqa: N801
             "image generator"
         ),
         confidence=80,
-        standard="iptc",
-        parameters=("Caption", "Credit", "Source", "SpecialInstructions", "Keywords"),
     )
-    iptc_camera_capture = MetadataSignal(
+    iptc_camera_capture = Signal(
         id="iptc.source.camera",
         category=AI_GENERATED,
         label="Camera capture wording in IPTC",
         description="IPTC Source/Credit explicitly describes a camera/digital capture",
         confidence=10,
         kind="authentic",
-        standard="iptc",
-        parameters=("Source", "Credit"),
     )
-    icc_vendor_profile = MetadataSignal(
+    icc_vendor_profile = Signal(
         id="icc.profile.vendor",
         category=AI_GENERATED,
         label="AI tool name in ICC profile description",
@@ -169,10 +113,8 @@ class METADATA_SIGNALS:  # noqa: N801
             "generator (rare, but seen in some exports)"
         ),
         confidence=60,
-        standard="icc",
-        parameters=("ProfileDescription", "Copyright"),
     )
-    jfif_present = MetadataSignal(
+    jfif_present = Signal(
         id="jfif.present",
         category=AI_GENERATED,
         label="JFIF marker present",
@@ -181,10 +123,8 @@ class METADATA_SIGNALS:  # noqa: N801
             "this says little either way"
         ),
         confidence=10,
-        standard="jfif",
-        parameters=("JFIFVersion", "ResolutionUnit", "XResolution", "YResolution"),
     )
-    ihdr_typical_ai_dimension = MetadataSignal(
+    ihdr_typical_ai_dimension = Signal(
         id="ihdr.dimension.typical",
         category=AI_GENERATED,
         label="Typical AI image dimensions (PNG)",
@@ -193,10 +133,8 @@ class METADATA_SIGNALS:  # noqa: N801
             "(weak on its own)"
         ),
         confidence=25,
-        standard="ihdr",
-        parameters=("ImageWidth", "ImageHeight", "BitDepth", "ColorType"),
     )
-    iptc_violent_content = MetadataSignal(
+    iptc_violent_content = Signal(
         id="iptc.content.violent",
         category=VIOLENT,
         label="Violent content wording in IPTC",
@@ -205,16 +143,8 @@ class METADATA_SIGNALS:  # noqa: N801
         ),
         confidence=70,
         kind="violence",
-        standard="iptc",
-        parameters=(
-            "Keywords",
-            "Caption",
-            "Category",
-            "SupplementalCategories",
-            "Headline",
-        ),
     )
-    iptc_explicit_content = MetadataSignal(
+    iptc_explicit_content = Signal(
         id="iptc.content.explicit",
         category=EXPLICIT,
         label="Explicit content wording in IPTC",
@@ -224,16 +154,8 @@ class METADATA_SIGNALS:  # noqa: N801
         ),
         confidence=80,
         kind="explicit",
-        standard="iptc",
-        parameters=(
-            "Keywords",
-            "Caption",
-            "Category",
-            "SupplementalCategories",
-            "Headline",
-        ),
     )
-    xmp_violent_content = MetadataSignal(
+    xmp_violent_content = Signal(
         id="xmp.content.violent",
         category=VIOLENT,
         label="Violent content wording in XMP",
@@ -242,10 +164,8 @@ class METADATA_SIGNALS:  # noqa: N801
         ),
         confidence=70,
         kind="violence",
-        standard="xmp",
-        parameters=("dc:subject", "dc:description", "dc:title", "Rating"),
     )
-    xmp_explicit_content = MetadataSignal(
+    xmp_explicit_content = Signal(
         id="xmp.content.explicit",
         category=EXPLICIT,
         label="Explicit content wording in XMP",
@@ -255,10 +175,8 @@ class METADATA_SIGNALS:  # noqa: N801
         ),
         confidence=80,
         kind="explicit",
-        standard="xmp",
-        parameters=("dc:subject", "dc:description", "dc:title", "Rating"),
     )
-    exif_violent_content = MetadataSignal(
+    exif_violent_content = Signal(
         id="exif.content.violent",
         category=VIOLENT,
         label="Violent content wording in EXIF description",
@@ -268,16 +186,8 @@ class METADATA_SIGNALS:  # noqa: N801
         ),
         confidence=70,
         kind="violence",
-        standard="exif",
-        parameters=(
-            "ImageDescription",
-            "UserComment",
-            "XPComment",
-            "XPKeywords",
-            "XPSubject",
-        ),
     )
-    exif_explicit_content = MetadataSignal(
+    exif_explicit_content = Signal(
         id="exif.content.explicit",
         category=EXPLICIT,
         label="Explicit content wording in EXIF description",
@@ -287,16 +197,8 @@ class METADATA_SIGNALS:  # noqa: N801
         ),
         confidence=80,
         kind="explicit",
-        standard="exif",
-        parameters=(
-            "ImageDescription",
-            "UserComment",
-            "XPComment",
-            "XPKeywords",
-            "XPSubject",
-        ),
     )
-    png_text_generation_parameters = MetadataSignal(
+    png_text_generation_parameters = Signal(
         id="pngtext.source.terms",
         category=AI_GENERATED,
         label="Generation parameters in PNG text chunks",
@@ -306,35 +208,27 @@ class METADATA_SIGNALS:  # noqa: N801
             "Automatic1111"
         ),
         confidence=90,
-        standard="pngtext",
-        parameters=("parameters", "prompt", "workflow", "Comment", "Description"),
     )
-    png_text_vendor = MetadataSignal(
+    png_text_vendor = Signal(
         id="pngtext.software.vendor",
         category=AI_GENERATED,
         label="AI tool name in PNG text chunks",
         description="A PNG text chunk names a known AI image generator",
         confidence=85,
-        standard="pngtext",
-        parameters=("Software", "Source", "Author", "parameters"),
     )
-    png_text_violent_content = MetadataSignal(
+    png_text_violent_content = Signal(
         id="pngtext.content.violent",
         category=VIOLENT,
         label="Violent content wording in PNG text chunks",
         description="A PNG text chunk describes violent or graphic content",
         confidence=70,
         kind="violence",
-        standard="pngtext",
-        parameters=("Description", "Comment", "Title", "parameters"),
     )
-    png_text_explicit_content = MetadataSignal(
+    png_text_explicit_content = Signal(
         id="pngtext.content.explicit",
         category=EXPLICIT,
         label="Explicit content wording in PNG text chunks",
         description="A PNG text chunk describes sexually explicit or adult content",
         confidence=80,
         kind="explicit",
-        standard="pngtext",
-        parameters=("Description", "Comment", "Title", "parameters"),
     )
