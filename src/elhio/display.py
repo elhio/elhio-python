@@ -95,7 +95,7 @@ def _fetch(url: str) -> bytes:
 
 
 #: The attributes a result names its picture by, in the order they are looked up:
-#: `picture_url` on a `DetectionResult`, `PredictionDetail` or `Share`, and
+#: `picture_url` on a `DetectionResult`, `PredictionDetail`, or `Share`, and
 #: `output_url` on a single `PredictionOverlay`.
 _PICTURE_ATTRIBUTES = ("picture_url", "output_url")
 
@@ -159,9 +159,8 @@ def load_media(
         data = _fetch(source)
         if filename is not None:
             return resolve_media(data, media_type=media_type, filename=filename)
-        # Whoever serves a link chooses its name, so only the stem is kept. The type is
-        # read from the bytes and the extension follows it. A link cannot have a file
-        # written or opened under an extension of its own choosing this way.
+        # whoever serves a link chooses its name, so only the stem is kept: the
+        # extension follows the type read from the bytes, never the link
         data, resolved_type, _ = resolve_media(data, media_type=media_type)
         stem = Path(source.split("?", 1)[0]).stem or "media"
         return data, resolved_type, stem + _EXTENSIONS[resolved_type]
@@ -181,7 +180,7 @@ def _in_notebook() -> bool:
     except ImportError:
         return False
 
-    # Accessed off the module rather than imported by name: IPython does not re-export
+    # accessed off the module rather than imported by name: IPython does not re-export
     # get_ipython in a way type checkers recognize
     get_ipython = getattr(IPython, "get_ipython", None)
     if get_ipython is None:

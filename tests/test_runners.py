@@ -508,7 +508,7 @@ def test_delete_not_retried_on_connection_error(monkeypatch):
 
 @respx.mock
 def test_delete_maps_not_found(org_client):
-    """Verify that a 404 response on deletion maps to a ElhioNotFoundError."""
+    """Verify that a 404 response on deletion maps to an ElhioNotFoundError."""
     respx.delete(f"{RUNNERS_URL}/{RUNNER_ID}").mock(
         return_value=httpx.Response(404, json={"detail": "Runner not found"})
     )

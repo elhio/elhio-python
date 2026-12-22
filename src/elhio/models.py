@@ -370,7 +370,7 @@ class MediaCategory(str, Enum):
 
 class OverlayRenderStatus(str, Enum):
     """
-    Where the render of one overlay has got to.
+    Lifecycle status of an overlay render.
 
     Attributes:
         PROCESSING: Still being drawn. Its `output_url` is `None` until it completes.
@@ -949,8 +949,7 @@ class SpaceDetail(_Base):
         max_media_size: Largest accepted upload in bytes when the space caps it.
         enabled_media: Which media categories may be submitted.
         enabled_targets: The enabled detections as full objects rather than names.
-        dedicated_runner_ids: The runners this space's media go to, when it has its
-            own.
+        dedicated_runner_ids: The runners this space's media go to, when it has its own.
     """
 
     id: UUID

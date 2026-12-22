@@ -234,6 +234,9 @@ async def resolve_media_async(
     """
     Resolve media as `resolve_media` does, without stalling the event loop.
 
+    A path or a file object is read in a thread, since reading a large file would hold
+    up every other task. Bytes are already in memory and are resolved in place.
+
     Args:
         source: The input media as a path, raw bytes, or an open file object.
         media_type: An optional explicit media type to skip detection.
@@ -241,9 +244,7 @@ async def resolve_media_async(
 
     Returns:
         A tuple containing the raw data bytes, the resolved `MediaType`, and the
-        filename. A path or a file object is read in a thread, since reading a large
-        file would hold up every other task for as long as it takes. Bytes are already
-        in memory and are resolved in place.
+        filename.
     """
     if isinstance(source, (bytes, bytearray)):
         return resolve_media(source, media_type=media_type, filename=filename)

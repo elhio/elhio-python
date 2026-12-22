@@ -112,8 +112,8 @@ class LocalDetectorEngine:
             else None
         )
 
-        # Ordered by trust, so a caller stepping through them reads the strongest
-        # evidence first. The merge itself is order-independent.
+        # ordered by trust, so a caller stepping through them reads the strongest
+        # evidence first. The merge itself is order-independent
         sources: List[Source] = []
         if use_c2pa:
             sources.append(C2paSource())

@@ -91,7 +91,7 @@ def heic_with(width: int, height: int) -> bytes:
     full = _box(b"ispe", b"\x00\x00\x00\x00" + struct.pack(">II", width, height))
     ipco = _box(b"ipco", thumb + full)
     iprp = _box(b"iprp", ipco)
-    # `meta` is a FullBox: 4 bytes of version+flags before its children.
+    # `meta` is a FullBox: 4 bytes of version+flags before its children
     meta = _box(b"meta", b"\x00\x00\x00\x00" + iprp)
     return _box(b"ftyp", b"heic" + b"\x00" * 8) + meta
 

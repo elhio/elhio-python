@@ -116,8 +116,8 @@ class ModelSource:
                 session.run(outputs, {input_name: tensor}) for tensor in tensors
             ]
         except Exception as exc:
-            # The bundled model scores every frame it is handed, so this is a model
-            # of the caller's own with another input or other outputs.
+            # the bundled model scores every frame it is handed, so this is a model
+            # of the caller's own with another input or other outputs
             raise ModelLoadError(
                 f"The detection model could not score the media ({exc}). A model "
                 f"must take the input of the bundled one and name its outputs "
@@ -135,10 +135,10 @@ class ModelSource:
             confidence = score * 100.0
             results[target.category] = CategoryResult(
                 detected=passes_threshold(target.category, confidence),
-                # Kept as the probability the model produced rather than the whole
+                # kept as the probability the model produced rather than the whole
                 # percent the match displays. The browser extension rounds before
                 # comparing sources; comparing at full precision picks the same winner
-                # and spares the caller a rounding it never asked for.
+                # and spares the caller a rounding it never asked for
                 confidence=confidence,
                 matches=[self._match(target.category, score)],
             )

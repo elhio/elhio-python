@@ -27,30 +27,30 @@ __all__ = ["load_frames"]
 
 T = TypeVar("T")
 
-# The most frames decoded on the way to a single sample, or in the whole walk of a clip
-# whose container reports no duration. The cap keeps a long or malformed stream from
-# turning one call into an unbounded decode.
+#: The most frames decoded on the way to a single sample, or in the whole walk of a clip
+#: whose container reports no duration. The cap keeps a long or malformed stream from
+#: turning one call into an unbounded decode.
 _MAX_SEQUENTIAL_FRAMES = 900
 
-# The most pixels a video frame may have to be decoded, which is the largest frame the
-# Elhio API accepts as well. Several frames and the buffers of the decoder are held at
-# once, so a clip of a few kilobytes that declares larger frames would cost gigabytes.
+#: The most pixels a video frame may have to be decoded, which is the largest frame the
+#: Elhio API accepts as well. Several frames and the buffers of the decoder are held at
+#: once, so a clip of a few kilobytes that declares larger frames would cost gigabytes.
 _MAX_FRAME_PIXELS = 4096 * 4096
 
-# The four bytes every Matroska and WebM file starts with.
+#: The four bytes every Matroska and WebM file starts with.
 _EBML_MAGIC = b"\x1a\x45\xdf\xa3"
 
-# The decoder runs with this many threads on frames larger than full HD, instead of one
-# per core. Each thread holds a frame in flight, which is most of the memory a clip of
-# large frames costs. Smaller frames keep every core, where the same limit only costs
-# time.
+#: The decoder runs with this many threads on frames larger than full HD, instead of one
+#: per core. Each thread holds a frame in flight, which is most of the memory a clip of
+#: large frames costs. Smaller frames keep every core, where the same limit only costs
+#: time.
 _LARGE_FRAME_PIXELS = 1920 * 1080
 _LARGE_FRAME_THREADS = 4
 
-# In a clip whose container lists no keyframes, samples closer together than this are
-# reached by decoding on from the previous one. Keyframes are rarely farther apart, so a
-# seek would mostly land behind the frame the decoder already holds and decode the same
-# stretch again.
+#: In a clip whose container lists no keyframes, samples closer together than this are
+#: reached by decoding on from the previous one. Keyframes are rarely farther apart, so
+#: a seek would mostly land behind the frame the decoder already holds and decode the
+#: same stretch again.
 _SEEK_GAP_SECONDS = 4.0
 
 
@@ -137,10 +137,10 @@ def _load_image(data: bytes) -> Image.Image:
     try:
         image = open_image(data)
         image.load()
-        # The browser decodes through `createImageBitmap`, which honours EXIF
+        # the browser decodes through `createImageBitmap`, which honours EXIF
         # orientation by default. Skipping this would score phone photos sideways. It
         # is done in place: asked for a new image, Pillow copies even one that needs no
-        # rotation.
+        # rotation
         ImageOps.exif_transpose(image, in_place=True)
     except ElhioLocalError:
         raise
@@ -172,16 +172,16 @@ def _load_video_frames(
         MediaDecodeError: If the clip could not be demuxed, carries no video stream, or
             yielded no decodable frames.
     """
-    # Deferred: ffmpeg's bindings are the most expensive import in the package, and a
-    # caller that only ever scores stills should not pay for them.
+    # deferred: ffmpeg's bindings are the most expensive import in the package, and a
+    # caller that only ever scores stills should not pay for them
     import av
 
     if max_frames < 1:
         raise ValueError("max_frames must be at least 1")
 
-    # The demuxer is named rather than probed for. Left to probe, ffmpeg accepts any of
+    # the demuxer is named rather than probed for. Left to probe, ffmpeg accepts any of
     # the hundreds of formats it knows, among them playlists and session descriptions
-    # that open local files and sockets.
+    # that open local files and sockets
     demuxer = "matroska" if data.startswith(_EBML_MAGIC) else "mov"
 
     try:
@@ -191,7 +191,7 @@ def _load_video_frames(
                 raise MediaDecodeError("The file carries no video stream.")
             width, height = stream.codec_context.width, stream.codec_context.height
             _check_frame_size(width, height)
-            # Let ffmpeg parallelise decoding; frame extraction is the slow half.
+            # let ffmpeg parallelise decoding; frame extraction is the slow half
             stream.thread_type = "AUTO"
             if width * height > _LARGE_FRAME_PIXELS:
                 stream.codec_context.thread_count = _LARGE_FRAME_THREADS
@@ -256,8 +256,8 @@ def _seek_frames(
     reached = None
     for index in range(max_frames):
         target = start + int(step * (index + 0.5))
-        # A frame can satisfy several targets at once. This happens if a clip is shorter
-        # than the sample count. We only score it once.
+        # a frame can satisfy several targets at once. This happens if a clip is shorter
+        # than the sample count. We only score it once
         if reached is not None and reached >= target:
             continue
         if reached is None:
@@ -392,7 +392,7 @@ def _frame_image(frame: Any) -> Image.Image:
             checked again here because a stream may change it after its header.
     """
     _check_frame_size(frame.width, frame.height)
-    # the same conversion as `frame.to_image()`, with two full-size copies fewer
+    # converts as `frame.to_image()` does, without its two extra full-size copies
     return Image.fromarray(frame.to_ndarray(format="rgb24"))
 
 
@@ -408,7 +408,7 @@ def _to_rgb(image: Image.Image) -> Image.Image:
         composited onto a background.
     """
     if image.mode in ("I", "I;16"):
-        # A 16-bit grayscale PNG. Pillow would clip its samples to 255 rather than
-        # scale them, and the model would be handed an all but white frame.
+        # a 16-bit grayscale PNG. Pillow would clip its samples to 255 rather than
+        # scale them, and the model would be handed an all but white frame
         image = image.point(lambda sample: sample / 256).convert("L")
     return image if image.mode == "RGB" else image.convert("RGB")

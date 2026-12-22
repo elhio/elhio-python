@@ -90,7 +90,7 @@ def load_package(import_name: str, search_path: Path) -> Any:
         The loaded module.
     """
     # Griffe logs a warning for every alias it cannot resolve, and the standard library
-    # and third-party annotations produce plenty. They are not actionable here.
+    # and third-party annotations produce plenty. They are not actionable here
     logging.getLogger("griffe").setLevel(logging.ERROR)
     return griffe.load(
         import_name,
@@ -125,7 +125,7 @@ def comment_docstring(obj: Any) -> Optional[str]:
         return None
 
     collected: List[str] = []
-    index = obj.lineno - 2  # `lineno` is 1-based, so this is the line above.
+    index = obj.lineno - 2  # `lineno` is 1-based, so this is the line above
     while index >= 0:
         line = source[index].strip()
         if not line.startswith("#:"):
@@ -275,13 +275,13 @@ def read_returns(func: Any, sections: Dict[str, Any]) -> Optional[Dict[str, Any]
     items = sections["returns"]
 
     if items and all(not item.name for item in items):
-        # One wrapped paragraph the parser split by line.
+        # one wrapped paragraph the parser split by line
         description = join_wrapped([item.description for item in items])
         if not annotation and items[0].annotation:
             annotation = str(items[0].annotation)
         values = None
     elif items:
-        # Genuinely several documented values, so keep them apart.
+        # genuinely several documented values, so keep them apart
         description = ""
         values = [
             {
@@ -569,9 +569,9 @@ def document_class(cls: Any, path: str) -> Dict[str, Any]:
     constructor = cls.members.get("__init__")
     if constructor is not None and not constructor.is_alias:
         described = read_sections(constructor.docstring)
-        # A synthesised dataclass constructor has no docstring of its own, so the
+        # a synthesised dataclass constructor has no docstring of its own, so the
         # field descriptions live in the class's `Attributes:` section instead — and
-        # for a subclass, the inherited fields are documented on the base.
+        # for a subclass, the inherited fields are documented on the base
         parameter_docs = described["parameters"] or {
             name: entry["description"]
             for name, entry in inherited_attributes(cls, sections).items()
@@ -609,10 +609,10 @@ def document_class(cls: Any, path: str) -> Dict[str, Any]:
         elif target.kind is griffe.Kind.ATTRIBUTE and (
             is_enum or target.docstring or comment_docstring(target)
         ):
-            # Undocumented class attributes are almost always dataclass fields, which
+            # undocumented class attributes are almost always dataclass fields, which
             # the `Attributes:` section above already covers. An enum is the exception:
             # its members are the whole point of it, and they carry their value rather
-            # than a docstring.
+            # than a docstring
             documented["members"].append(document_attribute(target, member_path))
 
     return documented
@@ -693,7 +693,7 @@ def check(documented: Dict[str, Any], problems: List[str], gaps: List[str]) -> N
 
     for member in documented.get("members", []):
         if documented.get("is_enum") and member["kind"] == "attribute":
-            # An enum member documents itself: `Engine.LOCAL = "local"` says it all.
+            # an enum member documents itself: `Engine.LOCAL = "local"` says it all
             continue
         check(member, problems, gaps)
 
@@ -720,7 +720,7 @@ def build(project_dir: Path) -> Tuple[Dict[str, Any], List[str], List[str]]:
     for export in exports:
         export = str(export)
         if export.startswith("__"):
-            # `__version__` and friends are metadata, not API.
+            # `__version__` and friends are metadata, not API
             continue
         member = package.members.get(export)
         if member is None:
@@ -785,7 +785,7 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    # Relative to the repository root, so the command works from any directory.
+    # relative to the repository root, so the command works from any directory
     project_dir = (ROOT / args.project).resolve()
     output = args.output or project_dir / DEFAULT_OUTPUT
     documented, problems, gaps = build(project_dir)
@@ -794,8 +794,8 @@ def main() -> int:
     output.write_text(
         json.dumps(documented, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
-    # The default is an absolute path so the command works from any directory; report it
-    # relative to the repository so the log line stays readable.
+    # the default is an absolute path so the command works from any directory; report it
+    # relative to the repository so the log line stays readable
     written = output.resolve()
     if written.is_relative_to(ROOT):
         written = written.relative_to(ROOT)

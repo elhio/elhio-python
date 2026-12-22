@@ -243,7 +243,7 @@ def test_get_status(client):
 
 @respx.mock
 def test_get_returns_results(client):
-    """Verify that fetching a prediction retrieves its scores, overlays and media."""
+    """Verify that fetching a prediction retrieves its scores, overlays, and media."""
     respx.get(f"{PREDICTIONS_URL}/{PREDICTION_ID}").mock(
         return_value=httpx.Response(200, json=detail_response())
     )

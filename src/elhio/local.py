@@ -50,10 +50,9 @@ _INSTALL_HINT = (
 #: namespace keeps them reproducible across processes and releases.
 _LOCAL_TARGET_NAMESPACE = UUID("6f9619ff-8b86-d011-b42d-00c04fc964ff")
 
-#: The verdict a local score carries, keyed by target name: what the engine found, and
-#: what it did not. The engine only decides whether a target is detected, so these are
-#: the API's own verdicts where it has a matching one and the target name otherwise. The
-#: API grades violent and explicit media in levels the engine cannot tell apart.
+#: The verdicts of a local score by target name: detected first, not detected second.
+#: These are the API's own verdicts where one matches and the target name otherwise, as
+#: the API grades violent and explicit media in levels the engine cannot tell apart.
 _LOCAL_VERDICTS: Dict[str, Tuple[str, str]] = {
     "AI-Generated": ("AI-generated or manipulated", "Authentic"),
     "Violent": ("Violent", "Safe"),
@@ -92,7 +91,7 @@ def _map_local_error(exc: BaseException) -> Optional[ElhioError]:
         `ElhioLocalError` base class.
     """
     for klass in type(exc).__mro__:
-        # Name alone is too weak. If an engine re-raises some other library's
+        # name alone is too weak. If an engine re-raises some other library's
         # ModelLoadError, it must not be relabelled as ours
         if klass.__module__.split(".")[0] != "elhio_local":
             continue

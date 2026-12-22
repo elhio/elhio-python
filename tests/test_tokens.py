@@ -32,7 +32,7 @@ def test_frames_round_up(duration, expected):
 
 
 def test_negative_duration_raises():
-    """Ensure that passing a negative duration raises a ElhioError."""
+    """Ensure that passing a negative duration raises an ElhioError."""
     with pytest.raises(ElhioError, match="Expected 0 or greater"):
         frames_for(-1.0)
 
@@ -86,7 +86,7 @@ def test_dci_4k_costs_the_same_as_uhd():
 
 def test_above_top_tier_raises():
     """
-    Ensure that resolutions exceeding the maximum long-side threshold raise a
+    Ensure that resolutions exceeding the maximum long-side threshold raise an
     ElhioError.
     """
     with pytest.raises(ElhioError, match=r"long side \(4097\)"):
@@ -104,7 +104,7 @@ def test_above_top_tier_raises():
     ],
 )
 def test_non_positive_dimensions_raise(width, height):
-    """Verify that zero or negative dimensions raise a ElhioError."""
+    """Verify that zero or negative dimensions raise an ElhioError."""
     with pytest.raises(ElhioError, match="must be positive"):
         tier_for(width, height)
 
@@ -163,7 +163,7 @@ def test_str_is_readable():
     ],
 )
 def test_out_of_range_inputs_raise(kwargs, message):
-    """Verify that non-positive frame or multiplier inputs raise a ElhioError."""
+    """Verify that non-positive frame or multiplier inputs raise an ElhioError."""
     base = {"frames": 1, "width": 800, "height": 600, "multiplier": 1}
     base.update(kwargs)
 

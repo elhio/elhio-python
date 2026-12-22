@@ -470,7 +470,7 @@ def test_get_parses_space_detail(client):
     assert detail.predictor_id == PREDICTOR_ID
     assert detail.max_media_size == 52428800
     # enabled_targets are full Target objects here, not the names the list endpoint
-    # returns.
+    # returns
     assert [t.name for t in detail.enabled_targets] == ["Deepfake"]
     assert detail.enabled_targets[0].reactions == {1: "Real photo", 2: "AI generated"}
     assert detail.organization_handle == "test-org"

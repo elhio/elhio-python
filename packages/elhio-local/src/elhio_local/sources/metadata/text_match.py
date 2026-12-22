@@ -86,8 +86,7 @@ def find_matching_term(segment: Any, terms: Iterable[str]) -> Optional[str]:
 
     Returns:
         The first term found, or `None` if there is no match. Matching is
-        case-insensitive and a term must stand as a word of its own. This means a term
-        embedded inside a longer word does not match.
+        case-insensitive and a term must stand as a word of its own.
     """
     if not segment:
         return None

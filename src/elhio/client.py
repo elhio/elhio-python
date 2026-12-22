@@ -39,9 +39,9 @@ __all__ = ["AsyncElhioClient", "ElhioClient"]
 #: A type alias representing a valid engine configuration.
 EngineLike = Union[Engine, str]
 
-# Effective defaults. They live here rather than in the signatures because every
+# effective defaults. They live here rather than in the signatures because every
 # env-backed parameter defaults to None, meaning "not provided" — that is what lets an
-# explicit argument be told apart from an omitted one.
+# explicit argument be told apart from an omitted one
 
 #: The default engine to use for analysis when none is specified.
 DEFAULT_ENGINE = Engine.API
@@ -221,7 +221,7 @@ class _ClientBase:
         Phrase a finished prediction as the result `analyze` returns.
 
         Returns:
-            The scores, overlays and media of the prediction with `engine=API`.
+            The scores, overlays, and media of the prediction with `engine=API`.
         """
         return DetectionResult(
             engine=Engine.API,
@@ -269,8 +269,8 @@ class _ClientBase:
 
         if duration_seconds is None:
             duration_seconds = 0.0
-        # Always derive from the *effective* duration, so an explicit duration_seconds
-        # still wins over whatever the probe found.
+        # always derive from the *effective* duration, so an explicit duration_seconds
+        # still wins over whatever the probe found
         if frames is None:
             frames = frames_for(duration_seconds)
 
@@ -374,8 +374,8 @@ class ElhioClient(_ClientBase):
             env_file=env_file,
         )
         self._transport = SyncTransport(self._config, http_client=http_client)
-        # The resolved ids, not the raw arguments. They may have come from the
-        # environment.
+        # the resolved ids, not the raw arguments. They may have come from the
+        # environment
         self.predictions = Predictions(self._transport, default_space_id=self._space_id)
         self.spaces = Spaces(
             self._transport, default_organization_id=self._organization_id
@@ -651,8 +651,8 @@ class AsyncElhioClient(_ClientBase):
             env_file=env_file,
         )
         self._transport = AsyncTransport(self._config, http_client=http_client)
-        # The resolved ids, not the raw arguments: they may have come from the
-        # environment.
+        # the resolved ids, not the raw arguments: they may have come from the
+        # environment
         self.predictions = AsyncPredictions(
             self._transport, default_space_id=self._space_id
         )

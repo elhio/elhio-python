@@ -28,7 +28,7 @@ MAX_PIXELS = 50_000_000
 _FORMATS = ("JPEG", "PNG", "WEBP", "GIF", "HEIF")
 
 # Pillow cannot decode HEIC unaided, and a format has to be registered before it can be
-# named in `_FORMATS`.
+# named in `_FORMATS`
 pillow_heif.register_heif_opener()
 
 

@@ -125,7 +125,7 @@ class EnvSource:
             ElhioError: An explicitly named file does not exist.
         """
         # ELHIO_ENV_FILE can redirect to another file, but only from the real
-        # environment. A file cannot nominate itself.
+        # environment. A file cannot nominate itself
         if env_file is not None and str(env_file) == DEFAULT_ENV_FILE:
             env_file = os.environ.get(ENV_FILE_VAR) or DEFAULT_ENV_FILE
         self._env_file = env_file

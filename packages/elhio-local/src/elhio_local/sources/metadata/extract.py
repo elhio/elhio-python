@@ -75,8 +75,8 @@ def extract_image_metadata(data: bytes, media_type: str) -> RawImageMetadata:
     try:
         return _read_segments(data)
     except Exception:
-        # Matches the browser extension, which treats an unparseable file as simply
-        # having no metadata rather than failing the whole candidate.
+        # matches the browser extension, which treats an unparseable file as simply
+        # having no metadata rather than failing the whole candidate
         return {}
 
 
@@ -136,7 +136,7 @@ def _read_ifd0(image: Image.Image) -> Dict[str, Any]:
     Read the primary image directory which carries make, model, and software.
 
     Args:
-        image: The decoded image.
+        image: The opened image.
 
     Returns:
         The IFD0 tags by name excluding the pointers to the subdirectories that are read
@@ -162,7 +162,7 @@ def _read_sub_ifd(
     Read one of the EXIF subdirectories.
 
     Args:
-        image: The decoded image.
+        image: The opened image.
         ifd: Which subdirectory to read.
         names: The tag number to tag name mapping for that directory.
 
@@ -240,8 +240,8 @@ def _name_tags(tags: Mapping[int, Any], names: Dict[int, str]) -> Dict[str, Any]
         if isinstance(value, bytes):
             if name == "UserComment" and value.startswith(_UNICODE_COMMENT):
                 comment = value[len(_UNICODE_COMMENT) :]
-                # The byte order is not recorded and writers disagree on it. In text
-                # that is mostly ASCII, the zero byte of each pair gives it away.
+                # the byte order is not recorded and writers disagree on it. In text
+                # that is mostly ASCII, the zero byte of each pair gives it away
                 big_endian = comment[0::2].count(0) > comment[1::2].count(0)
                 value = comment.decode(
                     "utf-16-be" if big_endian else "utf-16-le", errors="replace"
@@ -262,7 +262,7 @@ def _read_xmp(image: Image.Image) -> Optional[str]:
     function requires.
 
     Args:
-        image: The decoded image.
+        image: The opened image.
 
     Returns:
         The packet as text, or `None` when the file carries no XMP.
@@ -280,7 +280,7 @@ def _read_iptc(image: ImageFile.ImageFile) -> Dict[Any, Any]:
     Read the IPTC IIM block and name the datasets worth naming.
 
     Args:
-        image: The decoded image. This is typed as the file-backed subclass because that
+        image: The opened image. This is typed as the file-backed subclass because that
             is what `Image.open` returns and what the IPTC reader requires.
 
     Returns:
@@ -325,7 +325,7 @@ def _read_icc(image: Image.Image) -> Dict[str, str]:
     Read the description and copyright out of the embedded colour profile.
 
     Args:
-        image: The decoded image.
+        image: The opened image.
 
     Returns:
         The text fields of the profile. This falls back to the raw profile bytes decoded
@@ -354,7 +354,7 @@ def _read_jfif(image: Image.Image) -> Dict[str, Any]:
     Read the JFIF APP0 segment.
 
     Args:
-        image: The decoded image.
+        image: The opened image.
 
     Returns:
         The JFIF fields, or an empty dictionary when the file has no APP0 segment.
@@ -387,7 +387,7 @@ def _read_png_text(image: Image.Image) -> Dict[str, str]:
         return {}
     # `text` decodes the pixels of a file that is not decoded yet, to be sure of the
     # chunks behind them. A file with such chunks has been decoded by now, so for any
-    # other the chunks its reader collected on opening are all there are.
+    # other the chunks its reader collected on opening are all there are
     chunks = image.text if image.png is None else image.png.im_text
     return dict(chunks)
 

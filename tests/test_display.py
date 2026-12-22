@@ -145,7 +145,7 @@ def test_load_media_from_overlay():
 
 @respx.mock
 def test_load_media_from_share():
-    """Verify load_media successfully extracts the picture of a Share object."""
+    """Verify load_media extracts the picture of a Share object."""
     share = Share.model_validate(share_response(picture_url=MEDIA_URL))
     respx.get(MEDIA_URL).mock(return_value=httpx.Response(200, content=png_bytes()))
 
@@ -373,7 +373,7 @@ def test_display_inline_builds_a_real_video(monkeypatch):
 
     (obj,) = captured
     assert isinstance(obj, IPython.display.Video)
-    # Embedded rather than linked, so a shared notebook keeps working.
+    # embedded rather than linked, so a shared notebook keeps working
     assert obj.embed is True
     assert obj.mimetype == "video/mp4"
 
@@ -433,7 +433,7 @@ def test_save_overwrites_by_default(tmp_path, png):
 
 @respx.mock
 def test_save_a_result_item(tmp_path, viewer):
-    """Verify save() properly downloads and writes the picture of a result."""
+    """Verify save() downloads and writes the picture of a result."""
     respx.get(MEDIA_URL).mock(return_value=httpx.Response(200, content=png_bytes()))
 
     target = save(api_result(), tmp_path / "solution.png")

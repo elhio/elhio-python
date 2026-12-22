@@ -111,7 +111,7 @@ class TestLetterbox:
     def test_the_longest_edge_is_scaled_to_the_canvas(self) -> None:
         canvas = letterbox(gradient(512, 128))
 
-        # 512 -> 256, so 128 -> 64 and 96 rows of padding sit above and below.
+        # 512 -> 256, so 128 -> 64 and 96 rows of padding sit above and below
         assert canvas.shape == (IMAGE_SIZE, IMAGE_SIZE, 3)
         assert np.array_equal(canvas[95], canvas[96])  # padding, replicating row 0
         assert not np.array_equal(canvas[96], canvas[97])  # the image itself
@@ -125,7 +125,7 @@ class TestLetterbox:
         """
         canvas = letterbox(gradient(100, 33))
 
-        # 33 * (256/100) = 84.48 -> 84 rows of image, 86 above and 86 below.
+        # 33 * (256/100) = 84.48 -> 84 rows of image, 86 above and 86 below
         top = (IMAGE_SIZE - 84) // 2
         assert np.array_equal(canvas[top - 1], canvas[top])  # padding replicates row 0
         assert not np.array_equal(canvas[top], canvas[top + 1])
@@ -134,7 +134,7 @@ class TestLetterbox:
         canvas = letterbox(gradient(256, 64))
 
         top = (IMAGE_SIZE - 64) // 2
-        # Every padded row above the image equals its first row, exactly.
+        # every padded row above the image equals its first row, exactly
         assert np.array_equal(canvas[:top], np.repeat(canvas[top : top + 1], top, 0))
         assert not np.array_equal(canvas[0], np.zeros_like(canvas[0]))
 
@@ -169,7 +169,7 @@ class TestToTensor:
     def test_normalisation_uses_the_imagenet_statistics(self) -> None:
         tensor = to_tensor(Image.new("RGB", (16, 16), (0, 0, 0)))
 
-        # A black pixel lands at -mean/std on every channel.
+        # a black pixel lands at -mean/std on every channel
         expected = -np.array([0.485, 0.456, 0.406]) / np.array([0.229, 0.224, 0.225])
         assert np.allclose(tensor[0, :, 0, 0], expected, atol=1e-5)
 

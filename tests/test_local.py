@@ -1,9 +1,9 @@
 """
 Tests for the optional local-engine wrapper.
 
-The real engine (`elhio-local`) is not required here. Everything is driven
-through a fake satisfying the `LocalEngine` protocol, so the suite runs without the
-ONNX runtime installed.
+The real engine (`elhio-local`) is not required here. Everything is driven through a
+fake satisfying the `LocalEngine` protocol, so the suite runs without the ONNX runtime
+installed.
 """
 
 from __future__ import annotations
@@ -121,9 +121,7 @@ def test_engine_is_constructed_once():
 
 
 async def test_analyze_async_offloads_the_engine_to_a_thread():
-    """
-    Verify async analysis runs the synchronous engine and returns the same result.
-    """
+    """Verify async analysis runs the synchronous engine and returns the same result."""
     engine = FakeEngine()
     runner = LocalRunner(engine=engine)
 
@@ -149,7 +147,7 @@ def test_client_routes_to_local_engine():
 
 def test_per_call_engine_override_to_local():
     """
-    Ensure a API-configured client can explicitly request a local analysis without
+    Ensure an API-configured client can explicitly request a local analysis without
     network access.
     """
     client = ElhioClient(api_key="k", space_id="11111111-1111-1111-1111-111111111111")
@@ -330,7 +328,7 @@ def test_adapt_phrases_the_verdict_as_the_api_does(name, detected, verdict):
 
 
 def test_adapt_keeps_the_target_ids_of_earlier_releases():
-    """Ensure renaming the result shape did not change the IDs derived from labels."""
+    """Ensure a target ID is the UUIDv5 of its label in the fixed namespace."""
     score = _adapt([{"label": "AI-Generated", "score": 0.5}])[0]
 
     namespace = UUID("6f9619ff-8b86-d011-b42d-00c04fc964ff")
@@ -363,9 +361,7 @@ def test_engine_errors_are_mapped(raised, expected):
 
 @pytest.mark.parametrize(("raised", "expected"), MAPPINGS, ids=MAPPING_IDS)
 async def test_engine_errors_are_mapped_async(raised, expected):
-    """
-    Ensure internal elhio_local failures translate correctly through the thread offload.
-    """
+    """Ensure internal elhio_local failures translate through the thread offload."""
     runner = LocalRunner(engine=RaisingEngine(raised("boom")))
 
     with pytest.raises(expected):

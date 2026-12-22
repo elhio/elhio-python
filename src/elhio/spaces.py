@@ -113,9 +113,7 @@ class _SpacesBase:
             is_public: Filter by public visibility.
             is_default: Filter to default spaces.
             search: Only spaces whose name contains this, ignoring case.
-            include_organizations: With no owner given, also the spaces of the
-                organizations you are an active member of, private ones included. For
-                a user only.
+            include_organizations: Also include the spaces of your organizations.
             statuses: Keep only these statuses.
             sort_by: The field to sort the results by.
             sort_order: The direction to sort the results.
@@ -175,10 +173,8 @@ class _SpacesBase:
             user_id: The owning user. Mutually exclusive with `organization_id`.
             organization_id: The owning organization.
             enabled_target_ids: The targets to enable in the space.
-            enabled_media: The media categories the space accepts, `"image"` and
-                `"video"`. Left out, the space accepts what its predictor supports.
-            max_media_size: The largest upload the space accepts in bytes. Left out, the
-                space sets no limit of its own.
+            enabled_media: The media categories the space accepts.
+            max_media_size: The largest upload the space accepts in bytes.
             dedicated_runner_ids: Allowed for organization spaces only.
 
         Returns:
@@ -484,9 +480,7 @@ class Spaces(_SpacesBase):
             is_public: Filter by public visibility.
             is_default: Filter to default spaces.
             search: Only spaces whose name contains this, ignoring case.
-            include_organizations: With no owner given, also the spaces of the
-                organizations you are an active member of, private ones included. For
-                a user only.
+            include_organizations: Also include the spaces of your organizations.
             statuses: Keep only these statuses.
             sort_by: The field to sort the results by.
             sort_order: The direction to sort the results.
@@ -574,10 +568,8 @@ class AsyncSpaces(_SpacesBase):
             user_id: The owning user. Mutually exclusive with `organization_id`.
             organization_id: The owning organization.
             enabled_target_ids: The targets to enable in the space.
-            enabled_media: The media categories the space accepts, `"image"` and
-                `"video"`. Left out, the space accepts what its predictor supports.
-            max_media_size: The largest upload the space accepts in bytes. Left out, the
-                space sets no limit of its own.
+            enabled_media: The media categories the space accepts.
+            max_media_size: The largest upload the space accepts in bytes.
             dedicated_runner_ids: Allowed for organization spaces only.
 
         Returns:
@@ -631,9 +623,7 @@ class AsyncSpaces(_SpacesBase):
             is_public: Filter by public visibility.
             is_default: Filter to default spaces.
             search: Only spaces whose name contains this, ignoring case.
-            include_organizations: With no owner given, also the spaces of the
-                organizations you are an active member of, private ones included. For
-                a user only.
+            include_organizations: Also include the spaces of your organizations.
             statuses: Keep only these statuses.
             sort_by: The field to sort the results by.
             sort_order: The direction to sort the results.
@@ -702,9 +692,7 @@ class AsyncSpaces(_SpacesBase):
             is_public: Filter by public visibility.
             is_default: Filter to default spaces.
             search: Only spaces whose name contains this, ignoring case.
-            include_organizations: With no owner given, also the spaces of the
-                organizations you are an active member of, private ones included. For
-                a user only.
+            include_organizations: Also include the spaces of your organizations.
             statuses: Keep only these statuses.
             sort_by: The field to sort the results by.
             sort_order: The direction to sort the results.

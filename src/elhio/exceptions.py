@@ -11,12 +11,11 @@ action. An `ElhioConflictError` usually means the action was already done, which
 often benign, while an `ElhioPaymentRequiredError` needs human intervention.
 
 The on-device engine forms a third family under `ElhioLocalEngineError`. The
-`elhio-local` package raises its own hierarchy rooted at
-`elhio_local.ElhioLocalError`, which does not derive from anything in this package. The
-`elhio.local` module translates each of those errors into the appropriate
-`ElhioLocalEngineError` subclass before it reaches a caller. This keeps the promise
-that `except ElhioError` will catch everything this client can raise regardless of which
-engine ran.
+`elhio-local` package raises its own hierarchy rooted at `elhio_local.ElhioLocalError`,
+which does not derive from anything in this package. The `elhio.local` module translates
+each of those errors into the appropriate `ElhioLocalEngineError` subclass before it
+reaches a caller. This keeps the promise that `except ElhioError` will catch everything
+this client can raise regardless of which engine ran.
 
 Examples:
     ```python

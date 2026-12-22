@@ -410,9 +410,7 @@ def test_create_for_rejects_local_result(client):
 
 @respx.mock
 def test_create_for_rejects_prediction_without_results(client):
-    """
-    Ensure create_for raises an error if the prediction detail has no scores yet.
-    """
+    """Ensure create_for raises an error if the prediction detail has no scores yet."""
     route = respx.post(SHARES_URL).mock(return_value=httpx.Response(200))
     detail = PredictionDetail.model_validate(
         detail_response(status="processing", scores=[], overlays=[])

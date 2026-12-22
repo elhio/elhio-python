@@ -60,7 +60,7 @@ def detect_exif_signals(metadata: RawImageMetadata) -> List[SignalMatch]:
 
     # IFD0 carries the primary tags such as Make, Model and Software, while the EXIF
     # sub-directory carries the camera settings. Which one holds a given tag varies by
-    # writer, so they are evaluated together.
+    # writer, so they are evaluated together
     exif_and_ifd0 = {**metadata.get("ifd0", {}), **metadata.get("exif", {})}
 
     matches += match_term(

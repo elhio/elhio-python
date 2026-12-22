@@ -410,7 +410,7 @@ def test_upload_omits_auth_and_lang(transport):
 
 @respx.mock
 def test_upload_raises_on_rejection(transport):
-    """Verify that non-2xx storage responses during uploads raise a ElhioUploadError."""
+    """Verify non-2xx storage responses during uploads raise an ElhioUploadError."""
     from elhio import ElhioUploadError
 
     respx.post("https://s3.test.invalid/bucket").mock(

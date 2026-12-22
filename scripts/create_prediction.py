@@ -147,7 +147,7 @@ def main() -> int:
             print(f"  max_score {result.max_score}")
             print(f"  picture   {result.picture_url or '-'}")
     except ElhioError as exc:
-        # Covers a missing API key or space id too, which the client reports itself.
+        # covers a missing API key or space id too, which the client reports itself
         print(f"\nFAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
 

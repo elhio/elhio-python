@@ -21,7 +21,7 @@ def contains_term(text: str, term: str) -> bool:
     Returns:
         Whether the term occurs with no letter directly before or after it. `seed` is
         found in `seed: 42` and in `noise_seed`, but not in `seeds` or `grainseed`,
-        which is what keeps ordinary prose and encoded data from reading as generation
+        which keeps ordinary prose and encoded data from reading as generation
         parameters. A digit is not a letter here, because a version is routinely glued
         to a name, as in `flux1` or `dalle3`.
     """

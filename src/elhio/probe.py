@@ -377,7 +377,7 @@ def _iso_dimensions(data: _Buffer) -> Optional[Tuple[int, int]]:
     # HEIC keeps dimensions in image-spatial-extents boxes instead. There is usually one
     # per stored image, so thumbnails appear alongside the real thing; take the largest.
     # Resolving the true primary item would mean following `pitm` through `ipma`
-    # associations, and over-reporting is the safer error for a cost estimate.
+    # associations, and over-reporting is the safer error for a cost estimate
     largest: Optional[Tuple[int, int]] = None
     for start, end in _iso_find_all(
         data, (b"meta", b"iprp", b"ipco", b"ispe"), 0, len(data)
@@ -619,7 +619,7 @@ def probe_media(
 
     try:
         if path is not None and resolved_type in _ISO_BMFF_TYPES:
-            # These are walked over the whole file, which is mapped rather than read:
+            # these are walked over the whole file, which is mapped rather than read:
             # the walk only touches the box headers
             with (
                 open(path, "rb") as handle,

@@ -1,7 +1,7 @@
 """
 A Python client for Elhio, which checks images and videos for problematic content.
 
-Elhio spots AI-generated, violent and explicit media, either through its API or, with
+Elhio spots AI-generated, violent, and explicit media, either through its API or, with
 the `local` extra, on your own device.
 
 Quick start:

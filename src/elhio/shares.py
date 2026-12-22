@@ -347,7 +347,7 @@ class Shares(_SharesBase):
         Share using the objects you already hold.
 
         Args:
-            source: Either a `DetectionResult` from `ElhioClient.analyze` or an
+            source: Either a `DetectionResult` from `ElhioClient.analyze` or a
                 `PredictionDetail` from `predictions.get()`.
             item: The `PredictionScore` being shared.
             expires_in: Lifetime in days, 1-7. Omitting it means the server default of 7
@@ -525,7 +525,7 @@ class AsyncShares(_SharesBase):
         Share using the objects you already hold.
 
         Args:
-            source: Either a `DetectionResult` from `ElhioClient.analyze` or an
+            source: Either a `DetectionResult` from `ElhioClient.analyze` or a
                 `PredictionDetail` from `predictions.get()`.
             item: The `PredictionScore` being shared.
             expires_in: Lifetime in days, 1-7. Omitting it means the server default of 7

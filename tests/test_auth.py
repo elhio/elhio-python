@@ -46,7 +46,7 @@ async def async_keyless(isolate_env):
 
 @respx.mock
 def test_resource_call_without_key_raises(keyless):
-    """Ensure that making a API resource call without an API key raises an error."""
+    """Ensure that making an API resource call without an API key raises an error."""
     route = respx.get(SPACES_URL).mock(return_value=httpx.Response(200, json={}))
 
     with pytest.raises(ElhioError, match="API key is required"):

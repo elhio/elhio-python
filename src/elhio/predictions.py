@@ -435,7 +435,7 @@ class Predictions(_PredictionsBase):
                 datetime is interpreted as UTC to match the server.
             end_date: Accepts the same types as start_date. Defaults to now.
             statuses: Keep only predictions with these statuses.
-            sort_by: `"created_at"`, `"updated_at"` or `"status"`. Server default:
+            sort_by: `"created_at"`, `"updated_at"`, or `"status"`. Server default:
                 `created_at`.
             sort_order: `"asc"` or `"desc"`. Server default for predictions: `desc`.
             skip: Offset, 0 or greater.
@@ -487,7 +487,7 @@ class Predictions(_PredictionsBase):
                 datetime is interpreted as UTC to match the server.
             end_date: Accepts the same types as start_date. Defaults to now.
             statuses: Keep only predictions with these statuses.
-            sort_by: `"created_at"`, `"updated_at"` or `"status"`. Server default:
+            sort_by: `"created_at"`, `"updated_at"`, or `"status"`. Server default:
                 `created_at`.
             sort_order: `"asc"` or `"desc"`. Server default for predictions: `desc`.
             page_size: Page size, 1-100.
@@ -516,8 +516,8 @@ class Predictions(_PredictionsBase):
             yield from page.data
 
             skip += len(page.data)
-            # A short page means the end; the length check also guarantees termination
-            # if `count` is stale or wrong.
+            # a short page means the end; the length check also guarantees termination
+            # if `count` is stale or wrong
             if not page.data or len(page.data) < page_size or skip >= page.count:
                 return
 
@@ -749,7 +749,7 @@ class AsyncPredictions(_PredictionsBase):
                 datetime is interpreted as UTC to match the server.
             end_date: Accepts the same types as start_date. Defaults to now.
             statuses: Keep only predictions with these statuses.
-            sort_by: `"created_at"`, `"updated_at"` or `"status"`. Server default:
+            sort_by: `"created_at"`, `"updated_at"`, or `"status"`. Server default:
                 `created_at`.
             sort_order: `"asc"` or `"desc"`. Server default for predictions: `desc`.
             skip: Offset, 0 or greater.
@@ -801,7 +801,7 @@ class AsyncPredictions(_PredictionsBase):
                 datetime is interpreted as UTC to match the server.
             end_date: Accepts the same types as start_date. Defaults to now.
             statuses: Keep only predictions with these statuses.
-            sort_by: `"created_at"`, `"updated_at"` or `"status"`. Server default:
+            sort_by: `"created_at"`, `"updated_at"`, or `"status"`. Server default:
                 `created_at`.
             sort_order: `"asc"` or `"desc"`. Server default for predictions: `desc`.
             page_size: Page size, 1-100.

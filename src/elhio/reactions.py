@@ -206,7 +206,7 @@ class Reactions(_ReactionsBase):
         React using the objects you already hold.
 
         Args:
-            source: Either a `DetectionResult` from `ElhioClient.analyze` or an
+            source: Either a `DetectionResult` from `ElhioClient.analyze` or a
                 `PredictionDetail` from `predictions.get()`.
             item: The `PredictionScore` being commented on.
             is_positive: `True` if the detection was correct.
@@ -301,7 +301,7 @@ class AsyncReactions(_ReactionsBase):
         React using the objects you already hold.
 
         Args:
-            source: Either a `DetectionResult` from `ElhioClient.analyze` or an
+            source: Either a `DetectionResult` from `ElhioClient.analyze` or a
                 `PredictionDetail` from `predictions.get()`.
             item: The `PredictionScore` being commented on.
             is_positive: `True` if the detection was correct.
