@@ -194,7 +194,7 @@ def test_above_top_tier_raises(client):
     )
 
     with pytest.raises(ElhioError, match="exceeds the largest tier"):
-        client.estimate_tokens(frames=1, width=4096, height=2160, multiplier=1)
+        client.estimate_tokens(frames=1, width=4097, height=2160, multiplier=1)
 
 
 @respx.mock

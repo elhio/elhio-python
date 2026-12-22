@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from elhio_local.detection.terms import AI_GENERATOR_VENDORS
+from elhio_local.detection.terms import AI_GENERATOR_VENDORS, contains_term
 
 __all__ = ["matches_known_ai_vendor"]
 
@@ -34,4 +34,7 @@ def matches_known_ai_vendor(text: Any) -> Optional[str]:
     if not text or not isinstance(text, str):
         return None
     lowered = text.lower()
-    return next((vendor for vendor in AI_GENERATOR_VENDORS if vendor in lowered), None)
+    return next(
+        (vendor for vendor in AI_GENERATOR_VENDORS if contains_term(lowered, vendor)),
+        None,
+    )

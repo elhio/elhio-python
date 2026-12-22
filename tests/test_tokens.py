@@ -45,7 +45,8 @@ def test_negative_duration_raises():
         (1921, 1080, 2, 2),  # one pixel over
         (2560, 1440, 2, 2),  # top of tier 2
         (2561, 1440, 3, 4),
-        (3840, 2160, 3, 4),  # top of tier 3, UHD
+        (3840, 2160, 3, 4),  # UHD
+        (4096, 2160, 3, 4),  # top of tier 3, DCI 4K
     ],
 )
 def test_tier_boundaries(width, height, tier, cost):
@@ -77,12 +78,10 @@ def test_ultrawide_costs_by_long_side():
     assert tier_for(2560, 1080) == (2, 2)
 
 
-def test_dci_4k_raises():
-    """Ensure that DCI 4K resolution raises an error while standard UHD is accepted."""
+def test_dci_4k_costs_the_same_as_uhd():
+    """Ensure that DCI 4K resolution lands in the same tier as standard UHD."""
     assert tier_for(3840, 2160) == (3, 4)
-
-    with pytest.raises(ElhioError, match="exceeds the largest tier"):
-        tier_for(4096, 2160)
+    assert tier_for(4096, 2160) == (3, 4)
 
 
 def test_above_top_tier_raises():
@@ -90,8 +89,8 @@ def test_above_top_tier_raises():
     Ensure that resolutions exceeding the maximum long-side threshold raise a
     ElhioError.
     """
-    with pytest.raises(ElhioError, match=r"long side \(3841\)"):
-        tier_for(3841, 100)
+    with pytest.raises(ElhioError, match=r"long side \(4097\)"):
+        tier_for(4097, 100)
 
 
 @pytest.mark.parametrize(

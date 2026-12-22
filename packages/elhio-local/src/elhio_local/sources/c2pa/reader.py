@@ -35,8 +35,8 @@ def read_manifest_chain(data: bytes, media_type: str) -> List[Manifest]:
 
     Returns:
         The active manifest and its ingredients, or an empty list when the asset
-        carries no manifest, the container is unsupported, or the read failed.
-        This function never raises an exception.
+        carries no manifest, the manifest failed validation, the container is
+        unsupported, or the read failed. This function never raises an exception.
     """
     # Imported here rather than at module scope so that importing `elhio_local` stays
     # cheap: this pulls in a native extension that a metadata-only scan never needs.
@@ -56,6 +56,15 @@ def read_manifest_chain(data: bytes, media_type: str) -> List[Manifest]:
         # ManifestNotFound is the common case for ordinary media and is not worth a
         # warning; anything else is logged so a genuine problem stays visible.
         _LOGGER.debug("No readable C2PA manifest (%s): %s", media_type, exc)
+        return []
+
+    # A manifest that fails validation proves nothing, as its signature is broken or the
+    # media changed after signing. A signer that is merely not on a trust list still
+    # counts, because which signers to trust is not decided here.
+    if store.get("validation_state") == "Invalid":
+        _LOGGER.debug(
+            "Ignoring a C2PA manifest that failed validation (%s)", media_type
+        )
         return []
 
     return get_manifest_chain(store)

@@ -18,6 +18,7 @@ from .camera_terms import (
     LENS_FIELD_NAMES,
 )
 from .content_terms import EXPLICIT_TERMS, VIOLENCE_TERMS
+from .match import contains_term
 
 __all__ = [
     "AI_GENERATOR_VENDORS",
@@ -30,5 +31,6 @@ __all__ = [
     "LENS_FIELD_NAMES",
     "TYPICAL_AI_DIMENSIONS",
     "VIOLENCE_TERMS",
+    "contains_term",
     "looks_like_typical_ai_dimension",
 ]

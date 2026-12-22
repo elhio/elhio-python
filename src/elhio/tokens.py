@@ -13,8 +13,8 @@ The model multiplier is the `predictor_multiplier` of the space.
 | ---- | ----------- | ---- |
 | 1    | <= 1920     | 1x   |
 | 2    | <= 2560     | 2x   |
-| 3    | <= 3840     | 4x   |
-| None | > 3840      | raises an error |
+| 3    | <= 4096     | 4x   |
+| None | > 4096      | raises an error |
 
 `ElhioClient.estimate_tokens` reads the dimensions from the file and looks the
 multiplier up for you. The functions here are the pure calculations underneath.
@@ -38,8 +38,8 @@ Warning:
 Note:
     There are two deliberate consequences of pricing by the long side. An ultrawide
     2560x1080 video costs 2x despite having fewer pixels than 1080p. Additionally, DCI
-    4K (4096x2160) raises an error because its long side exceeds 3840, whereas standard
-    UHD 3840x2160 is accepted.
+    4K (4096x2160) and standard UHD (3840x2160) cost the same, and anything with a
+    longer side raises an error.
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ __all__ = [
 RESOLUTION_TIERS: Tuple[Tuple[int, int], ...] = (
     (1920, 1),  # tier 1, up to 1080p
     (2560, 2),  # tier 2, up to 1440p
-    (3840, 4),  # tier 3, up to 4K UHD
+    (4096, 4),  # tier 3, up to DCI 4K
 )
 
 #: The largest long side that can be priced. Beyond this limit, there is no defined
@@ -181,8 +181,7 @@ def tier_for(width: int, height: int) -> Tuple[int, int]:
 
     raise ElhioError(
         f"Cannot estimate {width}x{height}: its long side ({long_side}) exceeds the "
-        f"largest tier ({MAX_LONG_SIDE}). Note this rejects DCI 4K (4096x2160) even "
-        f"though UHD (3840x2160) is fine."
+        f"largest tier ({MAX_LONG_SIDE})."
     )
 
 

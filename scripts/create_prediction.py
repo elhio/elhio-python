@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from elhio import ElhioClient, ElhioError, probe_media, read_env_file
+from elhio import ElhioClient, ElhioError, Engine, probe_media, read_env_file
 
 
 def parse_args() -> argparse.Namespace:
@@ -90,11 +90,13 @@ def print_space(client: ElhioClient, space_id: str, media: Path) -> None:
     """Show the space this will run in, and what it is expected to cost."""
     space = client.spaces.get(space_id)
     targets = ", ".join(target.name for target in space.enabled_targets) or "-"
+    media_kinds = ", ".join(kind.value for kind in space.enabled_media) or "-"
 
     print(f"\nSpace: {space.name}")
     print(f"  id         {space.id}")
     print(f"  predictor  {space.predictor_name} (x{space.predictor_multiplier})")
     print(f"  max media  {space.max_media_size or '-'} bytes")
+    print(f"  media      {media_kinds}")
     print(f"  targets      {targets}")
 
     print(f"\nEstimated cost: {client.estimate_tokens(media, space_id=space_id)}")
@@ -104,17 +106,19 @@ def print_space(client: ElhioClient, space_id: str, media: Path) -> None:
 def main() -> int:
     args = parse_args()
     media = media_path(args.media)
-    local = args.engine == "local"
-
     space_id = args.space_id or from_env("ELHIO_SPACE_ID")
-    if not local and not space_id:
-        sys.exit(
-            "Pass --space-id or set ELHIO_SPACE_ID (scripts/list_spaces.py finds one)"
-        )
 
     try:
         with ElhioClient(space_id=space_id, engine=args.engine) as client:
-            print(f"Connected to {client.base_url}\n")
+            # asked of the client, so that ELHIO_ENGINE counts as much as --engine
+            local = client.engine is Engine.LOCAL
+            if not local and not space_id:
+                sys.exit(
+                    "Pass --space-id or set ELHIO_SPACE_ID "
+                    "(scripts/list_spaces.py finds one)"
+                )
+            if not local:
+                print(f"Connected to {client.base_url}\n")
 
             print_media(media)
             if local:

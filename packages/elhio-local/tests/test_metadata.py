@@ -224,8 +224,9 @@ class TestContentSignals:
         """
         Ensure short ambiguous stems cannot fire a content signal.
 
-        Terms are matched by substring, so `gore` would match "category" and turn
-        every categorised photo into a violence hit.
+        A stem such as `gore` is left out of the terms, and a term inside a longer
+        word does not count, so "category" cannot turn every categorised photo into a
+        violence hit.
         """
         found = signals(
             tagged_jpeg(**{"0x010E": "category: landscape"}), "image/jpeg", VIOLENT

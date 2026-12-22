@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import io
 import struct
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Mapping, Optional
 
 import pillow_heif
 from PIL import ExifTags, Image, ImageFile, IptcImagePlugin
@@ -54,6 +54,9 @@ _IPTC_DATASETS = {
 
 #: The eight-byte signature every PNG starts with.
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+#: The eight bytes that open an EXIF `UserComment` stored as UTF-16.
+_UNICODE_COMMENT = b"UNICODE\x00"
 
 
 def extract_image_metadata(data: bytes, media_type: str) -> RawImageMetadata:
@@ -141,11 +144,14 @@ def _read_ifd0(image: Image.Image) -> Dict[str, Any]:
     exif = image.getexif()
     if not exif:
         return {}
-    return {
-        ExifTags.TAGS.get(tag, str(tag)): value
-        for tag, value in exif.items()
-        if tag not in (ExifTags.IFD.Exif, ExifTags.IFD.GPSInfo)
-    }
+    return _name_tags(
+        {
+            tag: value
+            for tag, value in exif.items()
+            if tag not in (ExifTags.IFD.Exif, ExifTags.IFD.GPSInfo)
+        },
+        ExifTags.TAGS,
+    )
 
 
 def _read_sub_ifd(
@@ -169,7 +175,40 @@ def _read_sub_ifd(
         block = exif.get_ifd(ifd)
     except Exception:
         return {}
-    return {names.get(tag, str(tag)): value for tag, value in (block or {}).items()}
+    return _name_tags(block or {}, names)
+
+
+def _name_tags(tags: Mapping[int, Any], names: Dict[int, str]) -> Dict[str, Any]:
+    """
+    Key the tags of one EXIF directory by name and decode the UTF-16 text among them.
+
+    `UserComment` may declare itself as UTF-16, and the `XP*` tags Windows writes always
+    are. Read as UTF-8, which is what the text matching does with any bytes, they would
+    carry a NUL between every two letters and no term would ever match.
+
+    Args:
+        tags: The tags of the directory by number.
+        names: The tag number to tag name mapping for that directory.
+
+    Returns:
+        The tags by name, with a number standing in for a name the mapping lacks.
+    """
+    named: Dict[str, Any] = {}
+    for tag, value in tags.items():
+        name = names.get(tag, str(tag))
+        if isinstance(value, bytes):
+            if name == "UserComment" and value.startswith(_UNICODE_COMMENT):
+                comment = value[len(_UNICODE_COMMENT) :]
+                # The byte order is not recorded and writers disagree on it. In text
+                # that is mostly ASCII, the zero byte of each pair gives it away.
+                big_endian = comment[0::2].count(0) > comment[1::2].count(0)
+                value = comment.decode(
+                    "utf-16-be" if big_endian else "utf-16-le", errors="replace"
+                )
+            elif name.startswith("XP"):
+                value = value.decode("utf-16-le", errors="replace")
+        named[name] = value
+    return named
 
 
 def _read_xmp(image: Image.Image) -> Optional[str]:
@@ -177,7 +216,7 @@ def _read_xmp(image: Image.Image) -> Optional[str]:
     Read the raw XMP packet.
 
     The packet is deliberately left as XML text rather than parsed. Every XMP signal is
-    a case-insensitive substring match over flattened text. Parsing would offer no
+    a case-insensitive term match over flattened text. Parsing would offer no
     benefits and would cost a `defusedxml` dependency that the native Pillow `getxmp`
     function requires.
 
@@ -250,7 +289,7 @@ def _read_icc(image: Image.Image) -> Dict[str, str]:
     Returns:
         The text fields of the profile. This falls back to the raw profile bytes decoded
         as text when the colour management module is unavailable because the signal
-        built on this is a substring match either way.
+        built on this is a text match either way.
     """
     profile = image.info.get("icc_profile")
     if not profile:

@@ -74,12 +74,13 @@ class ModelSession:
                     session = ort.InferenceSession(
                         path, providers=["CPUExecutionProvider"]
                     )
+                    input_name = session.get_inputs()[0].name
                 except Exception as exc:
                     raise ModelLoadError(
                         f"Could not load the detection model at {path!r} ({exc})."
                     ) from exc
                 self._session = session
-                self._input_name = session.get_inputs()[0].name
+                self._input_name = input_name
 
         assert self._input_name is not None
         return self._session, self._input_name

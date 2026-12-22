@@ -31,8 +31,10 @@ def passes_threshold(category: str, score: float) -> bool:
         score: Its confidence, from 0 to 100.
 
     Returns:
-        Whether the score meets or exceeds the category's threshold. An unknown
-        category never passes, so a typo cannot silently flag everything.
+        Whether the score meets or exceeds the category's threshold. The score is
+        judged as the whole percent it is displayed as, so a result never reads as 90
+        and yet undetected at a threshold of 90. An unknown category never passes, so a
+        typo cannot silently flag everything.
     """
     threshold = DETECTION_THRESHOLDS.get(category)
-    return threshold is not None and score >= threshold
+    return threshold is not None and round(score) >= threshold

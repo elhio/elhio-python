@@ -11,6 +11,7 @@ guessing. A wrong dimension here becomes a wrong cost estimate.
 
 from __future__ import annotations
 
+import math
 import struct
 from typing import Iterator, Optional, Tuple
 
@@ -24,8 +25,8 @@ from .tokens import frames_for
 __all__ = ["MediaInfo", "probe_media"]
 
 #: How much of a file to read. Metadata lives near the start in every format handled
-#: here except MOV files that place `moov` last. That is why the QuickTime parser
-#: includes a tail read.
+#: here except ISO-BMFF files that place `moov` last. Those are walked box by box
+#: instead, which reads only the box headers.
 _HEAD_BYTES = 512 * 1024
 
 #: Media types that share the ISO-BMFF container format.
@@ -537,7 +538,9 @@ def _webm(data: bytes) -> Optional[Tuple[int, int, float]]:
 
     if not width or not height:
         return None
-    return width, height, raw_duration * timecode_scale / 1_000_000_000.0
+    duration = raw_duration * timecode_scale / 1_000_000_000.0
+    # a malformed or still streaming file can declare a duration that is not a number
+    return width, height, duration if math.isfinite(duration) else 0.0
 
 
 def probe_media(
@@ -584,13 +587,10 @@ def probe_media(
             dimensions = (parsed[0], parsed[1])
             duration = parsed[2]
     elif resolved_type in _ISO_BMFF_TYPES:
-        dimensions = _iso_dimensions(head)
-        duration = _iso_duration(head)
-        if dimensions is None and len(data) > _HEAD_BYTES:
-            # QuickTime often writes `moov` at the end of the file
-            tail = data[-_HEAD_BYTES:]
-            dimensions = _iso_dimensions(tail)
-            duration = _iso_duration(tail)
+        # Walked over the whole file: `moov` sits behind the media data unless the file
+        # was written for streaming, and only a walk from the first box finds it there
+        dimensions = _iso_dimensions(data)
+        duration = _iso_duration(data)
 
     if dimensions is None:
         raise _fail(name, f"unrecognised {resolved_type.value} header")

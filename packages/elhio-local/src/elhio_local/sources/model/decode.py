@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import io
-from typing import Any, List, Optional
+from typing import Any, Iterator, List, Optional
 
 import pillow_heif
 from PIL import Image, ImageOps
@@ -32,9 +32,15 @@ from elhio_local.targets import (
 
 __all__ = ["load_frames"]
 
-# A clip whose container reports no duration must be walked frame by frame. We cap
-# that walk so a long or malformed stream cannot turn one call into an unbounded decode.
+# The most frames decoded on the way to a single sample, or in the whole walk of a clip
+# whose container reports no duration. The cap keeps a long or malformed stream from
+# turning one call into an unbounded decode.
 _MAX_SEQUENTIAL_FRAMES = 900
+
+# Samples closer together than this are reached by decoding on from the previous one.
+# Keyframes are rarely farther apart, so a seek would mostly land behind the frame the
+# decoder already holds and decode the same stretch again.
+_SEEK_GAP_SECONDS = 4.0
 
 # Pillow cannot decode HEIC unaided. Registering the opener here ensures HEIC
 # flows through exactly the same still image path as everything else.
@@ -148,7 +154,7 @@ def _load_video_frames(data: bytes, *, max_frames: int) -> List[Image.Image]:
 
 def _seek_frames(container: Any, stream: Any, max_frames: int) -> List[Image.Image]:
     """
-    Sample at evenly spaced timestamps in a single forward pass.
+    Sample at evenly spaced timestamps across the whole clip.
 
     Targets sit at the midpoint of each of the `max_frames` equal slices. This keeps the
     sample away from the leading and trailing frames. Those are often black or
@@ -156,10 +162,11 @@ def _seek_frames(container: Any, stream: Any, max_frames: int) -> List[Image.Ima
     clip.
 
     Seeking only moves backward. It lands on the keyframe preceding a target, meaning
-    the target frame itself must be reached by decoding forward. Because the targets
-    ascend chronologically, one seek to the first target followed by a continuous
-    forward walk will reach all of them. This is much faster than seeking per target,
-    which would repeatedly decode the same keyframe intervals.
+    the target frame itself must be reached by decoding forward. In a short clip the
+    targets lie close together, so one seek to the first target followed by a continuous
+    forward walk reaches all of them without decoding any keyframe interval twice. In a
+    long clip that walk would decode nearly everything, so each target gets a seek of
+    its own.
 
     Args:
         container: The open PyAV container.
@@ -176,35 +183,51 @@ def _seek_frames(container: Any, stream: Any, max_frames: int) -> List[Image.Ima
         return []
 
     start = stream.start_time or 0
-    pending = [
-        start + int(duration * (index + 0.5) / max_frames)
-        for index in range(max_frames)
-    ]
-
-    try:
-        container.seek(pending[0], stream=stream)
-    except Exception:
-        return []
+    step = duration / max_frames
+    seek_each = bool(stream.time_base) and step * stream.time_base > _SEEK_GAP_SECONDS
 
     frames: List[Image.Image] = []
-    for decoded, frame in enumerate(container.decode(stream)):
-        if decoded >= _MAX_SEQUENTIAL_FRAMES:
-            break
-        if frame.pts is None:
-            continue
+    decoding: Optional[Iterator[Any]] = None
+    reached = None
+    for index in range(max_frames):
+        target = start + int(step * (index + 0.5))
         # A frame can satisfy several targets at once. This happens if a clip is shorter
-        # than the sample count, or if a final frame overshoots the remaining targets.
-        # We only score it once.
-        reached = False
-        while pending and frame.pts >= pending[0]:
-            pending.pop(0)
-            reached = True
-        if reached:
-            frames.append(_to_rgb(frame.to_image()))
-        if not pending:
+        # than the sample count. We only score it once.
+        if reached is not None and reached >= target:
+            continue
+        if decoding is None or seek_each:
+            try:
+                container.seek(target, stream=stream)
+            except Exception:
+                break
+            decoding = container.decode(stream)
+        frame = _decode_until(decoding, target)
+        if frame is None:
             break
+        reached = frame.pts
+        frames.append(_to_rgb(frame.to_image()))
 
     return frames
+
+
+def _decode_until(decoding: Iterator[Any], target: int) -> Optional[Any]:
+    """
+    Decode forward to the first frame at or after a timestamp.
+
+    Args:
+        decoding: The frames the decoder yields from its current position.
+        target: The timestamp to reach in `stream.time_base` units.
+
+    Returns:
+        The frame, or `None` when the stream ended first or the target lay more than
+        `_MAX_SEQUENTIAL_FRAMES` frames ahead.
+    """
+    for decoded, frame in enumerate(decoding):
+        if decoded >= _MAX_SEQUENTIAL_FRAMES:
+            break
+        if frame.pts is not None and frame.pts >= target:
+            return frame
+    return None
 
 
 def _walk_frames(container: Any, stream: Any, max_frames: int) -> List[Image.Image]:
@@ -273,4 +296,8 @@ def _to_rgb(image: Image.Image) -> Image.Image:
         The same image converted to RGB. Alpha channels are discarded rather than
         composited onto a background.
     """
+    if image.mode in ("I", "I;16"):
+        # A 16-bit grayscale PNG. Pillow would clip its samples to 255 rather than
+        # scale them, and the model would be handed an all but white frame.
+        image = image.point(lambda sample: sample / 256).convert("L")
     return image if image.mode == "RGB" else image.convert("RGB")

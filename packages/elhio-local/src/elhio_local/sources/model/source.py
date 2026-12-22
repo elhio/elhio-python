@@ -18,6 +18,7 @@ from typing import Dict, FrozenSet, Optional, Sequence, Union
 import numpy as np
 
 from elhio_local.detection import CategoryResult, SignalMatch, passes_threshold
+from elhio_local.exceptions import ModelLoadError
 from elhio_local.targets import TARGETS, VIDEO_MEDIA_TYPES
 
 from .decode import load_frames
@@ -89,7 +90,8 @@ class ModelSource:
             the model has an opinion on every target regardless of how confident it is.
 
         Raises:
-            ModelLoadError: If the model could not be found or loaded.
+            ModelLoadError: If the model could not be found or loaded, or loaded but
+                could not score a frame.
             UnsupportedMediaError: If the media type is not supported by this engine.
             MediaDecodeError: If the media type is supported but the bytes cannot be
                 decoded.
@@ -99,9 +101,18 @@ class ModelSource:
 
         session, input_name = self.session.ensure()
         outputs = [target.output for target in TARGETS]
-        per_frame = [
-            session.run(outputs, {input_name: to_tensor(frame)}) for frame in frames
-        ]
+        try:
+            per_frame = [
+                session.run(outputs, {input_name: to_tensor(frame)}) for frame in frames
+            ]
+        except Exception as exc:
+            # The bundled model scores every frame it is handed, so this is a model
+            # of the caller's own with another input or other outputs.
+            raise ModelLoadError(
+                f"The detection model could not score the media ({exc}). A model "
+                f"must take the input of the bundled one and name its outputs "
+                f"{', '.join(outputs)}."
+            ) from exc
 
         results: Dict[str, CategoryResult] = {}
         for index, target in enumerate(TARGETS):

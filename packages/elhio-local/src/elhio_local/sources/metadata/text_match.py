@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Mapping, Optional
 
+from elhio_local.detection.terms import contains_term
+
 __all__ = ["find_matching_term", "flatten_to_searchable_text", "has_any_field"]
 
 #: The maximum depth to walk a nested segment. This stops a cyclic or pathologically
@@ -65,13 +67,13 @@ def find_matching_term(segment: Any, terms: Iterable[str]) -> Optional[str]:
 
     Returns:
         The first term found, or `None` if there is no match. Matching is
-        case-insensitive and evaluated by substring. This means a term will successfully
-        match even if it is embedded inside a longer word.
+        case-insensitive and a term must stand as a word of its own. This means a term
+        embedded inside a longer word does not match.
     """
     if not segment:
         return None
     haystack = flatten_to_searchable_text(segment).lower()
-    return next((term for term in terms if term.lower() in haystack), None)
+    return next((term for term in terms if contains_term(haystack, term.lower())), None)
 
 
 def has_any_field(segment: Any, field_names: Iterable[str]) -> bool:
