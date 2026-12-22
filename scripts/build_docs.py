@@ -8,14 +8,14 @@ API under a schema this repository owns rather than the internal Griffe model. T
 avoids issues with internal details that change between Griffe versions. It processes
 the names in the package `__all__` attribute and their public members.
 
-It documents one package of the workspace: the `elhio` client at the repository root by
-default, or another one with `--project`.
+It writes one document for the `elhio` client at the repository root. A workspace
+package that one of the client's extras installs, such as `elhio-local` behind `local`,
+is documented inside that document under `extras` rather than in a file of its own.
 
 Example:
     ```bash
     uv sync --group docs
     uv run python scripts/build_docs.py --strict
-    uv run python scripts/build_docs.py --strict --project packages/elhio-local
     ```
 """
 
@@ -40,7 +40,10 @@ except ModuleNotFoundError:  # pragma: Python 3.10, where tomli is the backport
     import tomli as tomllib  # type: ignore[no-redef]
 
 #: Bump whenever a field in the emitted document changes meaning or disappears.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+
+#: The distribution name at the start of a requirement such as `elhio-local==0.1.0`.
+REQUIREMENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 #: Attribute values longer than this are truncated; some public constants are large.
 MAX_VALUE_CHARS = 2000
@@ -50,32 +53,105 @@ EXAMPLE_KINDS = frozenset({"example", "examples"})
 
 ROOT = Path(__file__).resolve().parent.parent
 
-#: Where the document lands in the documented project unless `--output` says otherwise.
+#: Where the document lands in the repository unless `--output` says otherwise.
 DEFAULT_OUTPUT = Path("docs") / "docs.json"
 
 
-def read_project(project_dir: Path) -> Tuple[str, str, str, Path]:
+def read_pyproject(project_dir: Path) -> Dict[str, Any]:
     """
-    Read the distribution name, version, import name, and source root.
+    Read a package's `pyproject.toml`.
+
+    Args:
+        project_dir: The directory holding the file.
+
+    Returns:
+        The parsed file.
+    """
+    return tomllib.loads((project_dir / "pyproject.toml").read_text(encoding="utf-8"))
+
+
+def read_project(project_dir: Path) -> Tuple[str, str, str, str, Path]:
+    """
+    Read the distribution name, version, license, import name, and source root.
 
     Args:
         project_dir: The directory holding the package's `pyproject.toml`.
 
     Returns:
-        The distribution name, the version, the import name, and the directory to hand
-        Griffe as a search path. The import name is derived from the wheel package
-        declaration rather than guessed from the distribution name.
+        The distribution name, the version, the SPDX license expression, the import
+        name, and the directory to hand Griffe as a search path. The import name is
+        derived from the wheel package declaration rather than guessed from the
+        distribution name.
     """
-    data = tomllib.loads((project_dir / "pyproject.toml").read_text(encoding="utf-8"))
+    data = read_pyproject(project_dir)
     project = data["project"]
     packages = data["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"]
     if len(packages) != 1:
         raise SystemExit(
             "Expected exactly one entry in [tool.hatch.build.targets.wheel] packages, "
-            f"found {packages!r}. This script documents a single package."
+            f"found {packages!r} in {project_dir}. Each distribution documents a "
+            "single package."
+        )
+    if not isinstance(project.get("license"), str):
+        raise SystemExit(
+            "Expected an SPDX license expression in [project] license of "
+            f"{project_dir}."
         )
     search_path, _, import_name = packages[0].rpartition("/")
-    return project["name"], project["version"], import_name, project_dir / search_path
+    return (
+        project["name"],
+        project["version"],
+        project["license"],
+        import_name,
+        project_dir / search_path,
+    )
+
+
+def normalize(name: str) -> str:
+    """
+    Bring a distribution name to the form PyPI compares names in.
+
+    Args:
+        name: The name as written in a `pyproject.toml`.
+
+    Returns:
+        The name in lower case with every run of `-`, `_`, and `.` as one `-`.
+    """
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def read_extras(project_dir: Path) -> List[Tuple[str, Path]]:
+    """
+    Find the workspace packages that the extras of the client install.
+
+    An extra counts when one of its requirements names a member of the uv workspace.
+    The extras are read from `pyproject.toml` rather than listed here, so a second
+    package joining the workspace is documented without touching this script.
+
+    Args:
+        project_dir: The directory holding the client's `pyproject.toml`.
+
+    Returns:
+        The name of each such extra with the directory of the package it installs, in
+        the order the extras are declared.
+    """
+    data = read_pyproject(project_dir)
+    workspace = data.get("tool", {}).get("uv", {}).get("workspace", {})
+    members: Dict[str, Path] = {}
+    for pattern in workspace.get("members", []):
+        for member_dir in sorted(project_dir.glob(pattern)):
+            if (member_dir / "pyproject.toml").is_file():
+                name = read_pyproject(member_dir)["project"]["name"]
+                members[normalize(name)] = member_dir
+
+    found: List[Tuple[str, Path]] = []
+    extras = data["project"].get("optional-dependencies", {})
+    for extra, requirements in extras.items():
+        for requirement in requirements:
+            match = REQUIREMENT_NAME.match(requirement.strip())
+            if match and normalize(match.group()) in members:
+                found.append((extra, members[normalize(match.group())]))
+    return found
 
 
 def load_package(import_name: str, search_path: Path) -> Any:
@@ -698,23 +774,26 @@ def check(documented: Dict[str, Any], problems: List[str], gaps: List[str]) -> N
         check(member, problems, gaps)
 
 
-def build(project_dir: Path) -> Tuple[Dict[str, Any], List[str], List[str]]:
+def build_package(
+    project_dir: Path, problems: List[str], gaps: List[str]
+) -> Dict[str, Any]:
     """
-    Build the entire document.
+    Document the public API of one package.
 
     Args:
         project_dir: The directory holding the package's `pyproject.toml`.
+        problems: The list to append hard failures to.
+        gaps: The list to append advisory findings to.
 
     Returns:
-        The document, the hard problems that fail the strict check, and the advisory
-        gaps that are only ever reported.
+        The package's name, import name, version, license, summary, and objects.
     """
-    name, package_version, import_name, search_path = read_project(project_dir)
+    name, package_version, license_expression, import_name, search_path = read_project(
+        project_dir
+    )
     package = load_package(import_name, search_path)
 
     exports = package.exports or sorted(package.members)
-    problems: List[str] = []
-    gaps: List[str] = []
     objects: List[Dict[str, Any]] = []
 
     for export in exports:
@@ -743,15 +822,54 @@ def build(project_dir: Path) -> Tuple[Dict[str, Any], List[str], List[str]]:
         check(documented, problems, gaps)
 
     summary, _ = split_summary(package.docstring.value if package.docstring else "")
-    document_out = {
-        "schema_version": SCHEMA_VERSION,
+    return {
         "package": name,
         "import_name": import_name,
         "version": package_version,
-        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "generator": {"tool": "griffe", "version": distribution_version("griffe")},
+        "license": license_expression,
         "summary": summary,
         "objects": objects,
+    }
+
+
+def build(project_dir: Path) -> Tuple[Dict[str, Any], List[str], List[str]]:
+    """
+    Build the entire document.
+
+    Args:
+        project_dir: The directory holding the client's `pyproject.toml`.
+
+    Returns:
+        The document, the hard problems that fail the strict check, and the advisory
+        gaps that are only ever reported. The document describes the client and carries
+        each package one of its extras installs under `extras`.
+    """
+    problems: List[str] = []
+    gaps: List[str] = []
+    client = build_package(project_dir, problems, gaps)
+
+    extras: List[Dict[str, Any]] = []
+    for extra, member_dir in read_extras(project_dir):
+        member = build_package(member_dir, problems, gaps)
+        extras.append(
+            {
+                "extra": extra,
+                "install": f'pip install "{client["package"]}[{extra}]"',
+                **member,
+            }
+        )
+
+    document_out = {
+        "schema_version": SCHEMA_VERSION,
+        "package": client["package"],
+        "import_name": client["import_name"],
+        "version": client["version"],
+        "license": client["license"],
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generator": {"tool": "griffe", "version": distribution_version("griffe")},
+        "summary": client["summary"],
+        "objects": client["objects"],
+        "extras": extras,
     }
     return document_out, problems, gaps
 
@@ -759,16 +877,10 @@ def build(project_dir: Path) -> Tuple[Dict[str, Any], List[str], List[str]]:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     parser.add_argument(
-        "--project",
-        type=Path,
-        default=Path("."),
-        help="the package to document, relative to the repository root (default: .)",
-    )
-    parser.add_argument(
         "--output",
         type=Path,
         default=None,
-        help=f"where to write the JSON document (default: <project>/{DEFAULT_OUTPUT})",
+        help=f"where to write the JSON document (default: {DEFAULT_OUTPUT})",
     )
     parser.add_argument(
         "--strict",
@@ -786,9 +898,8 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     # relative to the repository root, so the command works from any directory
-    project_dir = (ROOT / args.project).resolve()
-    output = args.output or project_dir / DEFAULT_OUTPUT
-    documented, problems, gaps = build(project_dir)
+    output = args.output or ROOT / DEFAULT_OUTPUT
+    documented, problems, gaps = build(ROOT)
 
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(
@@ -803,6 +914,11 @@ def main() -> int:
         f"Documented {len(documented['objects'])} public objects of "
         f"{documented['package']} {documented['version']} -> {written}"
     )
+    for extra in documented["extras"]:
+        print(
+            f"  with {len(extra['objects'])} of {extra['package']} {extra['version']} "
+            f"as the `{extra['extra']}` extra"
+        )
 
     if gaps:
         print(f"{len(gaps)} arguments or return values are undocumented.")

@@ -109,11 +109,11 @@ pull request, so a missing docstring fails the PR instead of the release:
 ```bash
 uv sync --group docs
 uv run python scripts/build_docs.py --strict
-uv run python scripts/build_docs.py --strict --project packages/elhio-local
 ```
 
-The script documents one package at a time and reads everything it needs out of that package's `pyproject.toml`. By 
-default it documents the client; `--project` points it at the local engine.
+The script writes one document, `docs/docs.json`, and reads everything it needs out of the `pyproject.toml` files. It 
+describes the client, and the local engine inside it as the `local` extra, since the two are installed and released 
+together.
 
 ### Working on the Local Engine
 

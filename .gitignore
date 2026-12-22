@@ -10,7 +10,6 @@ logs
 
 # docs
 docs/docs.json
-packages/*/docs/docs.json
 
 # editor directories and files
 .vscode/*
