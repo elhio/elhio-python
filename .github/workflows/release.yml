@@ -171,9 +171,9 @@ jobs:
           # One document covers both packages: the local detector is described inside
           # the client's, under `extras`, and is read from the client's folder.
           document=docs/docs.json
-          package="$(uv run --no-sync python -c "import json, sys; print(json.load(open(sys.argv[1]))['package'])" "$document")"
           version="$(uv run --no-sync python -c "import json, sys; print(json.load(open(sys.argv[1]))['version'])" "$document")"
-          key="docs/${package}/${version}.json"
+          folder=elhio-python
+          key="docs/${folder}/${version}.json"
 
           # `--endpoint-url` is passed explicitly even though AWS_ENDPOINT_URL_S3 is
           # normally picked up on its own: that variable needs AWS CLI v2.13+, and a
@@ -193,7 +193,7 @@ jobs:
           fi
 
           aws --endpoint-url "$AWS_ENDPOINT_URL_S3" \
-            s3 cp "$document" "s3://${BUCKET}/docs/${package}/latest.json" \
+            s3 cp "$document" "s3://${BUCKET}/docs/${folder}/latest.json" \
             --content-type application/json \
             --cache-control "no-cache"
-          echo "Updated docs/${package}/latest.json"
+          echo "Updated docs/${folder}/latest.json"
