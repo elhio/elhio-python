@@ -403,7 +403,7 @@ wheels = [
 
 [[package]]
 name = "elhio"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
@@ -451,7 +451,7 @@ docs = [{ name = "griffe", specifier = ">=2.0.0" }]
 
 [[package]]
 name = "elhio-local"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "packages/elhio-local" }
 dependencies = [
     { name = "av" },

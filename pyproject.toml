@@ -1,6 +1,6 @@
 [project]
 name = "elhio"
-version = "0.1.0"
+version = "0.1.1"
 description = "A Python client that lets you integrate content moderation and AI-generated media detection into your applications via the Elhio API or locally"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -42,7 +42,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # pinned to the version of this release: the two packages are released together
-local = ["elhio-local==0.1.0"]
+local = ["elhio-local==0.1.1"]
 
 [project.urls]
 Homepage = "https://elhio.com/"
