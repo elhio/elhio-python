@@ -8,7 +8,7 @@ the server.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from enum import Enum
 from typing import Any, Collection, Dict, List, Optional, Sequence, Type, TypeVar, Union
 from urllib.parse import quote
@@ -380,8 +380,8 @@ def _as_utc_datetime(value: DateLike) -> Optional[datetime]:
 
     # server treats a naive datetime as UTC; match it rather than assume local time
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
 
 
 def reject_too_old(
@@ -408,7 +408,7 @@ def reject_too_old(
     if moment is None:
         return
 
-    oldest = datetime.now(timezone.utc) - max_age - _CLOCK_GRACE
+    oldest = datetime.now(UTC) - max_age - _CLOCK_GRACE
     if moment < oldest:
         raise ElhioError(
             f"Invalid {field}={value!r}. The API keeps only {max_age.days} days of "

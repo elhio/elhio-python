@@ -5,7 +5,7 @@ Tests for the prediction-shares resource: read and create.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import httpx
@@ -229,8 +229,8 @@ def test_is_expired_reflects_expired_at():
     Verify that the is_expired property accurately calculates expiry relative to
     current time.
     """
-    past = _share(datetime.now(timezone.utc) - timedelta(hours=1))
-    future = _share(datetime.now(timezone.utc) + timedelta(hours=1))
+    past = _share(datetime.now(UTC) - timedelta(hours=1))
+    future = _share(datetime.now(UTC) + timedelta(hours=1))
 
     assert past.is_expired is True
     assert future.is_expired is False
@@ -238,7 +238,7 @@ def test_is_expired_reflects_expired_at():
 
 def test_is_expired_treats_naive_timestamps_as_utc():
     """Ensure naive expiration datetime strings are assumed to be in UTC."""
-    aware_past = datetime.now(timezone.utc) - timedelta(days=1)
+    aware_past = datetime.now(UTC) - timedelta(days=1)
     naive_past = aware_past.replace(
         tzinfo=None
     )  # as a server without an offset sends it

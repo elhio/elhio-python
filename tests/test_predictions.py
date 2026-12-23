@@ -5,7 +5,7 @@ Tests for the low-level prediction bindings, sync and async.
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
@@ -413,7 +413,7 @@ def test_list_passes_date_range(client):
     )
 
     client.predictions.list(
-        start_date=datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc),
+        start_date=datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC),
         end_date="2026-02-01T00:00:00Z",
     )
 
@@ -444,7 +444,7 @@ def test_list_accepts_both_owner_filters(client):
 @pytest.mark.parametrize(
     "too_old",
     [
-        datetime(2000, 1, 1, tzinfo=timezone.utc),
+        datetime(2000, 1, 1, tzinfo=UTC),
         datetime(2000, 1, 1),  # naive, treated as UTC like the server does
         date(2000, 1, 1),
         "2000-01-01T00:00:00+00:00",
@@ -467,9 +467,9 @@ def test_list_rejects_start_date_beyond_retention(client, too_old):
     "recent",
     [
         None,
-        datetime.now(timezone.utc) - timedelta(days=364),
-        datetime.now(timezone.utc) - timedelta(days=365) + timedelta(hours=1),
-        datetime.now(timezone.utc),
+        datetime.now(UTC) - timedelta(days=364),
+        datetime.now(UTC) - timedelta(days=365) + timedelta(hours=1),
+        datetime.now(UTC),
         "not-a-date",  # unparseable: leave format validation to the server
     ],
 )
@@ -493,7 +493,7 @@ def test_retention_guard_has_clock_grace(client):
     )
 
     # exactly one year back: the server's cutoff is later than ours, so it would accept
-    client.predictions.list(start_date=datetime.now(timezone.utc) - MAX_HISTORY)
+    client.predictions.list(start_date=datetime.now(UTC) - MAX_HISTORY)
 
     assert route.called
 
@@ -505,7 +505,7 @@ def test_end_date_is_not_retention_checked(client):
         return_value=httpx.Response(200, json={"data": [], "count": 0})
     )
 
-    client.predictions.list(end_date=datetime(2000, 1, 1, tzinfo=timezone.utc))
+    client.predictions.list(end_date=datetime(2000, 1, 1, tzinfo=UTC))
 
     assert route.called
 

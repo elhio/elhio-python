@@ -3,7 +3,7 @@ name = "elhio"
 version = "0.1.0"
 description = "A Python client that lets you integrate content moderation and AI-generated media detection into your applications via the Elhio API or locally"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "Apache-2.0"
 authors = [{ name = "Elhio" }]
 keywords = [
@@ -25,7 +25,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -54,7 +53,7 @@ Changelog = "https://github.com/elhio/elhio-python/releases"
 [dependency-groups]
 dev = [
     "pytest>=8.0.0",
-    "pytest-asyncio>=0.24.0",
+    "pytest-asyncio>=1.5.0",
     "respx>=0.21.1",
     "ruff>=0.6.0",
     "mypy>=1.11.0",
@@ -62,7 +61,6 @@ dev = [
 ]
 docs = [
     "griffe>=2.0.0",
-    "tomli>=2.0.0; python_version < '3.11'",
 ]
 
 [tool.uv.workspace]
@@ -88,12 +86,14 @@ exclude = ["/packages"]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "--strict-config"]
 asyncio_mode = "auto"
+# what an unset option does today, set explicitly before the default changes
+asyncio_default_fixture_loop_scope = "fixture-scope"
 
 # one configuration for both packages: the local detector declares none of its own
 [tool.ruff]
 line-length = 88
 src = ["src", "tests", "packages/elhio-local/src", "packages/elhio-local/tests"]
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.format]
 docstring-code-format = true
@@ -107,6 +107,9 @@ ignore = [
     "UP007",
     "UP035",
     "UP045",
+    # the public enums mix in str, so str() of a member is "Class.MEMBER": StrEnum
+    # would turn that into the bare value for every caller
+    "UP042",
     "D200",
     "D212",
 ]

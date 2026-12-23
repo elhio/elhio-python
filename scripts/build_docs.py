@@ -26,18 +26,14 @@ import json
 import logging
 import re
 import sys
-from datetime import datetime, timezone
+import tomllib
+from datetime import UTC, datetime
 from importlib.metadata import version as distribution_version
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import griffe
 from griffe import ParameterKind
-
-try:  # Python 3.11+
-    import tomllib
-except ModuleNotFoundError:  # pragma: Python 3.10, where tomli is the backport
-    import tomli as tomllib  # type: ignore[no-redef]
 
 #: Bump whenever a field in the emitted document changes meaning or disappears.
 SCHEMA_VERSION = 2
@@ -865,7 +861,7 @@ def build(project_dir: Path) -> Tuple[Dict[str, Any], List[str], List[str]]:
         "import_name": client["import_name"],
         "version": client["version"],
         "license": client["license"],
-        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "generator": {"tool": "griffe", "version": distribution_version("griffe")},
         "summary": client["summary"],
         "objects": client["objects"],
