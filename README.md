@@ -6,6 +6,7 @@
   <p><em>A Python client that lets you integrate content moderation and AI-generated media detection into your applications via the Elhio API or locally</em></p>
   <p>
     <a href="https://pypi.org/project/elhio/"><img src="https://img.shields.io/pypi/v/elhio.svg?label=Release" alt="Release"></a>
+    <a href="https://github.com/elhio/elhio-python/security/dependabot"><img src="https://github.com/elhio/elhio-python/actions/workflows/dependabot-alerts.yml/badge.svg" alt="Security"></a>
     <a href="https://opensource.org/licenses/Apache-2.0"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
     <a href="https://github.com/elhio/elhio-python/fork"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome"></a>  
   </p>

@@ -1,0 +1,33 @@
+version: 2
+updates:
+  - package-ecosystem: uv
+    # workspace root: client and every member in packages/*, with the one uv.lock
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "02:00"
+      timezone: Europe/Zurich
+    # lower bounds are the oldest versions the client supports: a release they
+    # already allow only moves uv.lock, while exact pins are raised
+    versioning-strategy: increase-if-necessary
+    groups:
+      uv:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # released together with the client
+      - dependency-name: elhio-local
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "02:00"
+      timezone: Europe/Zurich
+    groups:
+      actions:
+        patterns:
+          - "*"
