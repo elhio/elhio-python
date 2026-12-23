@@ -1,6 +1,6 @@
-# Contributing to Guard
+# Contributing to the Elhio Python Client
 
-Thank you for considering contributing to Guard! We welcome contributions from everyone, whether it’s fixing bugs, 
+Thank you for considering contributing to the Elhio Python client! We welcome contributions from everyone, whether it’s fixing bugs, 
 adding new features, sharpening the ergonomics, or improving documentation.
 
 The following is a set of guidelines for contributing to this repository.
@@ -13,9 +13,15 @@ Don't worry, the process is fully automated! When you open your first Pull Reque
 comment on it with instructions. You will simply need to reply to that comment to sign the agreement. You only have to 
 do this once.
 
-This repository is licensed under the **Apache-2.0**, and your contributions are published under those terms. The 
-optional on-device engine it can talk to, `guard-local-detector`, uses the AGPL-3.0 license and lives in its own 
-repository. This difference is exactly why the local engine is an opt-in extra rather than a standard dependency.
+This repository is licensed under the **Apache-2.0**, and your contributions are published under those terms. That 
+covers both packages it holds:
+
+* `elhio`, the client, in `src/elhio` at the repository root.
+* `elhio-local`, the optional on-device engine, in `packages/elhio-local`. It ships as a package of its own because its 
+model and runtime are heavy, and the client installs it only through the `local` extra.
+
+The two form a [uv workspace](https://docs.astral.sh/uv/concepts/projects/workspaces/) with a single `uv.lock`, and are 
+always released together at the same version.
 
 ## Getting Started
 
@@ -26,7 +32,7 @@ Before you start writing code, make sure your development environment is set up 
 1. Install prerequisites: [uv](https://docs.astral.sh/uv/) and Python 3.10 or newer. You do not need to install Python 
 yourself — uv will fetch a suitable interpreter.
 
-2. Clone your fork: `git clone https://github.com/YOUR_USERNAME/guard-python.git`
+2. Clone your fork: `git clone https://github.com/YOUR_USERNAME/elhio-python.git`
 
 3. Sync the environment: `uv sync`
 
@@ -34,9 +40,10 @@ That last command creates a `.venv`, reads `uv.lock`, and installs the runtime a
 they were locked. Nothing else is needed — the test suite is fully mocked, so there is no API key to obtain and no 
 network access at any point.
 
-Note that two things are deliberately left out of that default environment. The local extra is not installed by default 
-because it relies on that separate optional engine. If you need it, see [Working on the local engine](#working-on-the-local-engine).
-The `docs` group is also excluded since it is only used for building documentation.
+Note that two things are deliberately left out of that default environment. The local engine is not installed, so that 
+the client is always tested the way most users install it. If you need it, run `uv sync --all-packages` and see 
+[Working on the local engine](#working-on-the-local-engine). The `docs` group is also excluded since it is only used for 
+building documentation.
 
 ## Branching Strategy
 
@@ -66,9 +73,12 @@ uv run ruff check
 # automatically fix lint issues where possible
 uv run ruff check --fix
 
-# check types (strict mode)
-uv run mypy
+# check types (strict mode), the client and the local engine each with their own settings
+uv run mypy src/
+(cd packages/elhio-local && uv run --no-sync mypy src/)
 ```
+
+Ruff is configured once, in the root `pyproject.toml`, so one run covers both packages.
 
 Note that `ruff format` rewraps code but never touches comments or docstrings. If you still see an `E501` error, the 
 long line is inside a comment or docstring and must be split manually.
@@ -101,38 +111,43 @@ uv sync --group docs
 uv run python scripts/build_docs.py --strict
 ```
 
-The `scripts/build_docs.py` script is shared with the sibling `guard-local-python` repository. It takes no 
-package-specific arguments by design and reads everything it needs out of `pyproject.toml`. Please keep any changes to 
-this script synchronized across both repositories.
+The script writes one document, `docs/docs.json`, and reads everything it needs out of the `pyproject.toml` files. It 
+describes the client, and the local engine inside it as the `local` extra, since the two are installed and released 
+together.
 
 ### Working on the Local Engine
 
-The `local` engine routes through `src/guard_client/local.py` to `guard-local-detector`, the optional on-device engine. 
-It is not installed by default, so you will need to install the extra when you need it.
-
-The test suite drives a fake implementing the `LocalEngine` protocol, allowing everything to pass without the engine 
-installed. However, changes to anything the engine interacts with (like `local.py`, the `LocalEngine` protocol, 
-`_adapt`, and the exception mapping) should be checked against the real thing:
+The `local` engine routes through `src/elhio/local.py` to `elhio-local` in `packages/elhio-local`. It is not installed 
+by default, so install both packages of the workspace when you need it:
 
 ```bash
-uv sync --extra local
-uv run pytest tests/test_contract.py tests/test_local.py
+uv sync --all-packages
+
+# the client's tests, now with the real engine installed
+uv run --no-sync pytest
+
+# the engine's own tests, including the contract the client relies on
+uv run --no-sync pytest packages/elhio-local
 ```
 
-The `tests/test_contract.py` file is the conformance suite the two packages share. A plain `uv run pytest` skips it 
-silently when the extra is not installed. Because of this, a green full-suite run does not guarantee you exercised the 
-local engine. If you explicitly name the file, the test runner will loudly warn you if `guard_local` is missing. When 
-you are finished, running `uv sync` returns you to the default environment.
+Run the two suites separately, since both packages name their test folder `tests`. Pass `--no-sync` as long as you 
+want the engine installed, as a plain `uv run` returns the environment to the client alone.
+
+The client's suite drives a fake implementing the `LocalEngine` protocol, allowing everything to pass without the engine 
+installed. However, changes to anything the engine interacts with (like `local.py`, the `LocalEngine` protocol, 
+`_adapt`, and the exception mapping) should be checked against the real thing. The
+`packages/elhio-local/tests/test_contract.py` file pins down what the client expects of the engine, so a change to 
+either side that breaks the other fails there.
 
 ### Testing against a Live API
 
-The test suite is fully mocked and never touches the network. To exercise the real lifecycle end-to-end, create an 
+The test suite is fully mocked and never touches the network. To exercise the real lifecycle end-to-end, create a 
 prediction. **This runs against production by default and spends real tokens** — one prediction per run. You can point it 
-elsewhere using the `GUARD_BASE_URL` environment variable.
+elsewhere using the `ELHIO_BASE_URL` environment variable.
 
 ```bash
-export GUARD_API_KEY=... # a token_raw from POST /api/v1/tokens/
-export GUARD_SPACE_ID=...
+export ELHIO_API_KEY=... # a token_raw from POST /api/v1/tokens/
+export ELHIO_SPACE_ID=...
 
 # see the space and the projected cost, creating nothing
 uv run python scripts/create_prediction.py path/to/photo.jpg --list-only
@@ -140,13 +155,13 @@ uv run python scripts/create_prediction.py path/to/photo.jpg --list-only
 uv run python scripts/create_prediction.py path/to/photo.jpg
 
 # against a local dev server instead
-GUARD_BASE_URL=http://localhost:8000 uv run python scripts/create_prediction.py path/to/photo.jpg
+ELHIO_BASE_URL=http://localhost:8000 uv run python scripts/create_prediction.py path/to/photo.jpg
 
 # on-device, which needs no space, no network and no tokens
 uv run python scripts/create_prediction.py path/to/photo.jpg --engine local
 ```
 
-Credentials resolve the same way everywhere in this client: explicit arguments, followed by `GUARD_* `environment 
+Credentials resolve the same way everywhere in this client: explicit arguments, followed by `ELHIO_*` environment 
 variables, and finally a `.env` file. You can simply run `cp .env.example .env` and fill in your details instead of 
 exporting variables. The `.env` file is git-ignored and must stay that way. Please never put a real key in 
 `.env.example`.
@@ -173,29 +188,30 @@ uv run python scripts/create_prediction.py path/to/photo.jpg --list-only
 This package is mostly a thin, well-typed shell around an HTTP API, but a few things in it are load-bearing in ways that 
 are not obvious from the code.
 
-**`import guard_client` must never import `guard_local`.** Because the local engine is optional, `local.py` imports it 
+**`import elhio` must never import `elhio_local`.** Because the local engine is optional, `local.py` imports it 
 lazily inside the call. The `tests/test_local.py` file checks this in a subprocess. An in-process assertion would only 
 report whatever the rest of the test session had already imported.
 
-**Never make `guard-local-detector` a hard dependency.** It must remain an extra. Aside from the licensing differences 
-mentioned earlier, making it a hard dependency would create a circular relationship since the engine has no need for 
-this package.
+**Never make `elhio-local` a hard dependency.** It must remain an extra. Its model and runtime are far heavier than the 
+client, and most users only ever talk to the Elhio API. The engine in turn has no need for the client.
 
-**`tests/test_contract.py` is shared byte-identically with `guard-local-python`.** A diff between the two copies means 
-the contract has changed. It is excluded from `ruff format` and carries its own per-file-ignores entry to preserve this. 
-Please do not reformat it, and if you modify it, be sure to update both copies.
+**Both packages share one version.** A release tag such as `v0.2.0` publishes `elhio` and `elhio-local` together, and 
+the release workflow refuses it unless both `pyproject.toml` files carry that version and the `local` extra pins 
+`elhio-local==0.2.0`. Bump all three together. Each package is uploaded from its own GitHub environment
+(`pypi-elhio-local` first, then `pypi-elhio`), and each environment is registered on PyPI as that project's trusted
+publisher.
 
-**Everything raised must subclass `GuardError`.** That is the promise our `except` clauses rely on. The engine's own 
+**Everything raised must subclass `ElhioError`.** That is the promise our `except` clauses rely on. The engine's own 
 exceptions do not subclass it, so `local.py` translates each one before it escapes using `_map_local_error`. Anything 
-that does not come from `guard_local` propagates untouched. This is intentional, as a bug in the engine should surface 
+that does not come from `elhio_local` propagates untouched. This is intentional, as a bug in the engine should surface 
 exactly as the bug it is.
 
 **The target labels are a public API.** `_adapt` derives each local result's id from `uuid5(namespace, label)`. Renaming a 
-label silently changes the ID that callers rely on. These labels also mirror the targets the cloud API seeds, allowing 
-users to test locally and then route to the cloud without changing their code.
+label silently changes the ID that callers rely on. These labels also mirror the targets the Elhio API seeds, allowing 
+users to test locally and then route to the Elhio API without changing their code.
 
-**Engine scores must be floats between `0.0` and `1.0`.** The `_score_to_int` function rescales by value rather than by 
-a declared scale, meaning an integer `1` would be read as full confidence rather than as near-zero.
+**Engine scores must be floats between `0.0` and `1.0`.** The `_score_to_int` function multiplies them by 100 to reach 
+the scale of the API, and the contract suite pins the range.
 
 **Docstrings have a house style, and it is enforced twice.** The summary goes on the line below the opening quotes and 
 keeps that shape even when the body is one sentence (with `D200` and `D212` off, and `D213` on). Since Ruff cannot 
@@ -222,9 +238,9 @@ respectful and constructive!
 
 If you aren't writing code but found a bug or have a feature idea, please open an Issue!
 
-* Provide as much detail as possible, including your Python version, operating system, and `guard_client.__version__`. 
-The `guard-local-detector` version matters too, but only for `engine="local"` reports.
-* For a failed request, include the full traceback, the status code, and the request id. Every `GuardAPIError` carries 
+* Provide as much detail as possible, including your Python version, operating system, and `elhio.__version__`. 
+The `elhio-local` version matters too, but only for `engine="local"` reports.
+* For a failed request, include the full traceback, the status code, and the request id. Every `ElhioAPIError` carries 
 one as `.request_id`, taken from the server's `x-request-id` header — it is the single most useful thing in a report, 
 because it lets us find your exact request in our logs.
 * If media was flagged incorrectly, please provide feedback by verifying the result against one of our verification 

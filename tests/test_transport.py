@@ -8,18 +8,18 @@ import httpx
 import pytest
 import respx
 
-from guard_client import (
-    GuardAPIError,
-    GuardAuthError,
-    GuardConflictError,
-    GuardConnectionError,
-    GuardNotFoundError,
-    GuardPaymentRequiredError,
-    GuardRateLimitError,
-    GuardServerError,
-    GuardValidationError,
+from elhio import (
+    ElhioAPIError,
+    ElhioAuthError,
+    ElhioConflictError,
+    ElhioConnectionError,
+    ElhioNotFoundError,
+    ElhioPaymentRequiredError,
+    ElhioRateLimitError,
+    ElhioServerError,
+    ElhioValidationError,
 )
-from guard_client.transport import DEFAULT_BASE_URL, SyncTransport, TransportConfig
+from elhio.transport import DEFAULT_BASE_URL, SyncTransport, TransportConfig
 
 from .conftest import API_KEY, BASE_URL
 
@@ -99,22 +99,22 @@ def test_returns_none_for_204(transport):
 @pytest.mark.parametrize(
     ("status", "expected"),
     [
-        (400, GuardAPIError),
-        (401, GuardAuthError),
-        (402, GuardPaymentRequiredError),
-        (403, GuardAuthError),
-        (404, GuardNotFoundError),
-        (409, GuardConflictError),
-        (422, GuardValidationError),
-        (429, GuardRateLimitError),
-        (500, GuardServerError),
-        (503, GuardServerError),
+        (400, ElhioAPIError),
+        (401, ElhioAuthError),
+        (402, ElhioPaymentRequiredError),
+        (403, ElhioAuthError),
+        (404, ElhioNotFoundError),
+        (409, ElhioConflictError),
+        (422, ElhioValidationError),
+        (429, ElhioRateLimitError),
+        (500, ElhioServerError),
+        (503, ElhioServerError),
     ],
 )
 @respx.mock
 def test_maps_status_to_exception(transport, status, expected):
     """
-    Verify that HTTP error status codes are correctly mapped to specific Guard
+    Verify that HTTP error status codes are correctly mapped to specific Elhio
     exceptions.
     """
     respx.get(URL).mock(return_value=httpx.Response(status, json={"detail": "boom"}))
@@ -133,7 +133,7 @@ def test_prefers_detail_message(transport):
         return_value=httpx.Response(400, json={"detail": "File exceeds the limit"})
     )
 
-    with pytest.raises(GuardAPIError, match="File exceeds the limit"):
+    with pytest.raises(ElhioAPIError, match="File exceeds the limit"):
         transport.request("GET", PATH)
 
 
@@ -158,7 +158,7 @@ def test_parses_422_detail_list(transport):
         )
     )
 
-    with pytest.raises(GuardValidationError) as exc_info:
+    with pytest.raises(ElhioValidationError) as exc_info:
         transport.request("GET", PATH)
 
     assert "media_size: field required" in str(exc_info.value)
@@ -173,7 +173,7 @@ def test_falls_back_on_non_json_body(transport):
     """
     respx.get(URL).mock(return_value=httpx.Response(500, text="<html>gateway</html>"))
 
-    with pytest.raises(GuardServerError, match="API Error: 500"):
+    with pytest.raises(ElhioServerError, match="API Error: 500"):
         transport.request("GET", PATH)
 
 
@@ -188,7 +188,7 @@ def test_captures_request_id(transport):
         )
     )
 
-    with pytest.raises(GuardServerError) as exc_info:
+    with pytest.raises(ElhioServerError) as exc_info:
         transport.request("GET", PATH)
 
     assert exc_info.value.request_id == "req-9"
@@ -205,7 +205,7 @@ def test_rate_limit_exposes_retry_after(transport):
         )
     )
 
-    with pytest.raises(GuardRateLimitError) as exc_info:
+    with pytest.raises(ElhioRateLimitError) as exc_info:
         transport.request("GET", PATH)
 
     assert exc_info.value.retry_after == 7.0
@@ -214,11 +214,11 @@ def test_rate_limit_exposes_retry_after(transport):
 @respx.mock
 def test_wraps_connection_failure(transport):
     """
-    Verify that underlying HTTP connection errors are wrapped in GuardConnectionError.
+    Verify that underlying HTTP connection errors are wrapped in ElhioConnectionError.
     """
     respx.get(URL).mock(side_effect=httpx.ConnectError("no route"))
 
-    with pytest.raises(GuardConnectionError, match="no route"):
+    with pytest.raises(ElhioConnectionError, match="no route"):
         transport.request("GET", PATH)
 
 
@@ -228,7 +228,7 @@ def test_retries_server_errors_then_succeeds(monkeypatch):
     Verify that transient server errors trigger retries up to the configured limit
     before succeeding.
     """
-    monkeypatch.setattr("guard_client.transport.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.transport.time.sleep", lambda _: None)
     config = TransportConfig(api_key=API_KEY, base_url=BASE_URL, max_retries=3)
     route = respx.get(URL).mock(
         side_effect=[
@@ -247,13 +247,13 @@ def test_retries_server_errors_then_succeeds(monkeypatch):
 @respx.mock
 def test_gives_up_after_max_retries(monkeypatch):
     """Verify that retries halt and raise an exception once max_retries is reached."""
-    monkeypatch.setattr("guard_client.transport.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.transport.time.sleep", lambda _: None)
     config = TransportConfig(api_key=API_KEY, base_url=BASE_URL, max_retries=2)
     route = respx.get(URL).mock(
         return_value=httpx.Response(503, json={"detail": "down"})
     )
 
-    with SyncTransport(config) as t, pytest.raises(GuardServerError):
+    with SyncTransport(config) as t, pytest.raises(ElhioServerError):
         t.request("GET", PATH)
 
     assert route.call_count == 3  # initial attempt + 2 retries
@@ -265,13 +265,13 @@ def test_does_not_retry_post_by_default(monkeypatch):
     Verify that POST requests are not retried by default to prevent non-idempotent
     duplicate operations.
     """
-    monkeypatch.setattr("guard_client.transport.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.transport.time.sleep", lambda _: None)
     config = TransportConfig(api_key=API_KEY, base_url=BASE_URL, max_retries=3)
     route = respx.post(URL).mock(
         return_value=httpx.Response(503, json={"detail": "down"})
     )
 
-    with SyncTransport(config) as t, pytest.raises(GuardServerError):
+    with SyncTransport(config) as t, pytest.raises(ElhioServerError):
         t.request("POST", PATH)
 
     assert route.call_count == 1
@@ -280,7 +280,7 @@ def test_does_not_retry_post_by_default(monkeypatch):
 @respx.mock
 def test_retries_post_when_opted_in(monkeypatch):
     """Verify that POST requests are retried when retry=True is explicitly passed."""
-    monkeypatch.setattr("guard_client.transport.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.transport.time.sleep", lambda _: None)
     config = TransportConfig(api_key=API_KEY, base_url=BASE_URL, max_retries=2)
     route = respx.post(URL).mock(
         side_effect=[
@@ -301,13 +301,13 @@ def test_retry_false_suppresses_retries_on_idempotent_method(monkeypatch):
     Verify that passing retry=False disables retries even for naturally idempotent
     HTTP methods.
     """
-    monkeypatch.setattr("guard_client.transport.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.transport.time.sleep", lambda _: None)
     config = TransportConfig(api_key=API_KEY, base_url=BASE_URL, max_retries=3)
     route = respx.delete(URL).mock(
         return_value=httpx.Response(503, json={"detail": "down"})
     )
 
-    with SyncTransport(config) as t, pytest.raises(GuardServerError):
+    with SyncTransport(config) as t, pytest.raises(ElhioServerError):
         t.request("DELETE", PATH, retry=False)
 
     assert route.call_count == 1
@@ -319,13 +319,13 @@ def test_retry_none_keeps_method_default(monkeypatch):
     Verify that passing retry=None preserves default method-based idempotency retry
     rules.
     """
-    monkeypatch.setattr("guard_client.transport.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.transport.time.sleep", lambda _: None)
     config = TransportConfig(api_key=API_KEY, base_url=BASE_URL, max_retries=2)
     route = respx.delete(URL).mock(
         return_value=httpx.Response(503, json={"detail": "down"})
     )
 
-    with SyncTransport(config) as t, pytest.raises(GuardServerError):
+    with SyncTransport(config) as t, pytest.raises(ElhioServerError):
         t.request("DELETE", PATH, retry=None)
 
     assert route.call_count == 3  # DELETE is idempotent by default
@@ -334,11 +334,11 @@ def test_retry_none_keeps_method_default(monkeypatch):
 @respx.mock
 def test_retry_false_suppresses_connection_retries(monkeypatch):
     """Verify that passing retry=False suppresses retries on connection failures."""
-    monkeypatch.setattr("guard_client.transport.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.transport.time.sleep", lambda _: None)
     config = TransportConfig(api_key=API_KEY, base_url=BASE_URL, max_retries=3)
     route = respx.delete(URL).mock(side_effect=httpx.ConnectError("boom"))
 
-    with SyncTransport(config) as t, pytest.raises(GuardConnectionError):
+    with SyncTransport(config) as t, pytest.raises(ElhioConnectionError):
         t.request("DELETE", PATH, retry=False)
 
     assert route.call_count == 1
@@ -347,13 +347,13 @@ def test_retry_false_suppresses_connection_retries(monkeypatch):
 @respx.mock
 def test_does_not_retry_client_errors(monkeypatch):
     """Verify that 4xx client errors are never retried regardless of retry settings."""
-    monkeypatch.setattr("guard_client.transport.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.transport.time.sleep", lambda _: None)
     config = TransportConfig(api_key=API_KEY, base_url=BASE_URL, max_retries=3)
     route = respx.get(URL).mock(
         return_value=httpx.Response(404, json={"detail": "nope"})
     )
 
-    with SyncTransport(config) as t, pytest.raises(GuardNotFoundError):
+    with SyncTransport(config) as t, pytest.raises(ElhioNotFoundError):
         t.request("GET", PATH)
 
     assert route.call_count == 1
@@ -364,8 +364,8 @@ def test_config_ignores_environment(monkeypatch):
     Verify that TransportConfig operates as a pure data container without reading
     os.environ.
     """
-    monkeypatch.setenv("GUARD_API_KEY", "from-env")
-    monkeypatch.setenv("GUARD_BASE_URL", "http://localhost:8000")
+    monkeypatch.setenv("ELHIO_API_KEY", "from-env")
+    monkeypatch.setenv("ELHIO_BASE_URL", "http://localhost:8000")
 
     config = TransportConfig()
 
@@ -410,14 +410,14 @@ def test_upload_omits_auth_and_lang(transport):
 
 @respx.mock
 def test_upload_raises_on_rejection(transport):
-    """Verify that non-2xx storage responses during uploads raise a GuardUploadError."""
-    from guard_client import GuardUploadError
+    """Verify non-2xx storage responses during uploads raise an ElhioUploadError."""
+    from elhio import ElhioUploadError
 
     respx.post("https://s3.test.invalid/bucket").mock(
         return_value=httpx.Response(403, text="AccessDenied")
     )
 
-    with pytest.raises(GuardUploadError) as exc_info:
+    with pytest.raises(ElhioUploadError) as exc_info:
         transport.upload("https://s3.test.invalid/bucket", {}, "a.png", b"x")
 
     assert exc_info.value.status_code == 403

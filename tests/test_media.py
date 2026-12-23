@@ -8,8 +8,8 @@ import io
 
 import pytest
 
-from guard_client import MediaType, UnsupportedMediaTypeError
-from guard_client.media import SUPPORTED_MEDIA_TYPES, resolve_media
+from elhio import MediaType, UnsupportedMediaTypeError
+from elhio.media import SUPPORTED_MEDIA_TYPES, resolve_media
 
 from .conftest import jpeg_bytes, png_bytes
 

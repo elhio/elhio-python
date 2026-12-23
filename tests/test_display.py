@@ -11,21 +11,28 @@ import httpx
 import pytest
 import respx
 
-from guard_client import (
+from elhio import (
     DetectionResult,
+    ElhioError,
     Engine,
-    GuardError,
     MediaType,
-    PredictionResultItem,
+    PredictionDetail,
+    PredictionOverlay,
     Share,
     UnsupportedMediaTypeError,
     load_media,
     save,
     show,
 )
-from guard_client import display as display_module
+from elhio import display as display_module
 
-from .conftest import TARGET_ID, png_bytes, share_response
+from .conftest import (
+    detail_response,
+    overlay_entry,
+    png_bytes,
+    score_entry,
+    share_response,
+)
 
 MEDIA_URL = "https://s3.test.invalid/app/results/solution.png"
 
@@ -57,10 +64,12 @@ def displayed(monkeypatch):
     return rendered
 
 
-def result_item(media_url=MEDIA_URL) -> PredictionResultItem:
-    """Create a mock PredictionResultItem for testing purposes."""
-    return PredictionResultItem(
-        target_id=TARGET_ID, score=87, label="Deepfake", media_url=media_url
+def api_result(picture_url=MEDIA_URL) -> DetectionResult:
+    """Create a mock DetectionResult from the API whose heatmap is `picture_url`."""
+    return DetectionResult(
+        engine=Engine.API,
+        scores=[score_entry()],
+        overlays=[overlay_entry(output_url=picture_url)],
     )
 
 
@@ -101,19 +110,43 @@ def test_load_media_from_url():
 
 
 @respx.mock
-def test_load_media_from_result_item():
-    """Verify load_media successfully extracts media from a PredictionResultItem."""
+def test_load_media_from_detection_result():
+    """Verify load_media fetches the heatmap of a DetectionResult."""
     respx.get(MEDIA_URL).mock(return_value=httpx.Response(200, content=png_bytes()))
 
-    data, _, _ = load_media(result_item())
+    data, _, _ = load_media(api_result())
+
+    assert data == png_bytes()
+
+
+@respx.mock
+def test_load_media_from_prediction_detail():
+    """Verify load_media fetches the heatmap of a PredictionDetail."""
+    detail = PredictionDetail.model_validate(
+        detail_response(overlays=[overlay_entry(output_url=MEDIA_URL)])
+    )
+    respx.get(MEDIA_URL).mock(return_value=httpx.Response(200, content=png_bytes()))
+
+    data, _, _ = load_media(detail)
+
+    assert data == png_bytes()
+
+
+@respx.mock
+def test_load_media_from_overlay():
+    """Verify load_media fetches the image of a single PredictionOverlay."""
+    overlay = PredictionOverlay.model_validate(overlay_entry(output_url=MEDIA_URL))
+    respx.get(MEDIA_URL).mock(return_value=httpx.Response(200, content=png_bytes()))
+
+    data, _, _ = load_media(overlay)
 
     assert data == png_bytes()
 
 
 @respx.mock
 def test_load_media_from_share():
-    """Verify load_media successfully extracts media from a Share object."""
-    share = Share.model_validate(share_response(media_url=MEDIA_URL))
+    """Verify load_media extracts the picture of a Share object."""
+    share = Share.model_validate(share_response(picture_url=MEDIA_URL))
     respx.get(MEDIA_URL).mock(return_value=httpx.Response(200, content=png_bytes()))
 
     data, _, _ = load_media(share)
@@ -135,10 +168,28 @@ def test_fetch_sends_no_authorization_header():
     assert "x-guest-id" not in headers
 
 
-def test_result_without_media_raises():
-    """Verify load_media raises an error when passed a result missing media."""
-    with pytest.raises(GuardError, match="no media_url"):
-        load_media(result_item(media_url=None))
+def test_result_without_picture_raises():
+    """Verify load_media raises an error when passed a result missing a picture."""
+    with pytest.raises(ElhioError, match="no picture_url"):
+        load_media(api_result(picture_url=None))
+
+
+def test_local_result_has_no_picture():
+    """Ensure a local result, which has no overlays, says it has nothing to show."""
+    local = DetectionResult(engine=Engine.LOCAL, scores=[score_entry()])
+
+    with pytest.raises(ElhioError, match="no picture_url"):
+        load_media(local)
+
+
+def test_overlay_still_rendering_raises():
+    """Ensure an overlay without an image yet names its own attribute."""
+    overlay = PredictionOverlay.model_validate(
+        overlay_entry(status="processing", output_url=None)
+    )
+
+    with pytest.raises(ElhioError, match="no output_url"):
+        load_media(overlay)
 
 
 @respx.mock
@@ -146,7 +197,7 @@ def test_failed_download_raises():
     """Verify load_media raises an error if the media download fails."""
     respx.get(MEDIA_URL).mock(return_value=httpx.Response(404))
 
-    with pytest.raises(GuardError, match="Could not download"):
+    with pytest.raises(ElhioError, match="Could not download"):
         load_media(MEDIA_URL)
 
 
@@ -210,7 +261,7 @@ def test_heic_and_quicktime_use_the_viewer_even_in_a_notebook(
 
 def test_browser_renderable_set_excludes_heic_and_quicktime():
     """Ensure the BROWSER_RENDERABLE set accurately reflects browser capabilities."""
-    from guard_client import BROWSER_RENDERABLE
+    from elhio import BROWSER_RENDERABLE
 
     assert MediaType.HEIC not in BROWSER_RENDERABLE
     assert MediaType.QUICKTIME not in BROWSER_RENDERABLE
@@ -228,39 +279,24 @@ def test_open_viewer_false_launches_nothing(png, monkeypatch, viewer):
 
 
 @respx.mock
-def test_show_detection_result_renders_each_item(displayed, viewer):
-    """Ensure show() processes every item containing media within a DetectionResult."""
+def test_show_detection_result_renders_its_heatmap(displayed, viewer):
+    """Ensure show() renders the heatmap of a DetectionResult once."""
     respx.get(MEDIA_URL).mock(return_value=httpx.Response(200, content=png_bytes()))
-    result = DetectionResult(
-        engine=Engine.CLOUD,
-        results=[
-            PredictionResultItem(
-                target_id=TARGET_ID, score=1, label="A", media_url=MEDIA_URL
-            ),
-            PredictionResultItem(
-                target_id=TARGET_ID, score=2, label="B", media_url=MEDIA_URL
-            ),
-        ],
-    )
 
-    show(result)
+    show(api_result())
 
-    assert len(displayed) == 2
+    assert len(displayed) == 1
     assert not viewer
 
 
-@respx.mock
-def test_show_detection_result_skips_items_without_media(displayed, capsys):
-    """Verify show() safely skips results missing a media_url and prints a warning."""
-    result = DetectionResult(
-        engine=Engine.LOCAL,
-        results=[PredictionResultItem(target_id=TARGET_ID, score=1, label="A")],
-    )
+def test_show_local_result_raises(displayed):
+    """Verify show() says a local result has no picture rather than showing nothing."""
+    local = DetectionResult(engine=Engine.LOCAL, scores=[score_entry()])
 
-    show(result)
+    with pytest.raises(ElhioError, match="no picture_url"):
+        show(local)
 
     assert not displayed
-    assert "No result in this detection carries an image" in capsys.readouterr().out
 
 
 def test_not_a_notebook_without_ipython(monkeypatch):
@@ -337,7 +373,7 @@ def test_display_inline_builds_a_real_video(monkeypatch):
 
     (obj,) = captured
     assert isinstance(obj, IPython.display.Video)
-    # Embedded rather than linked, so a shared notebook keeps working.
+    # embedded rather than linked, so a shared notebook keeps working
     assert obj.embed is True
     assert obj.mimetype == "video/mp4"
 
@@ -379,7 +415,7 @@ def test_save_refuses_to_overwrite_when_asked(tmp_path, png):
     target = tmp_path / "out.png"
     target.write_bytes(b"existing")
 
-    with pytest.raises(GuardError, match="already exists"):
+    with pytest.raises(ElhioError, match="already exists"):
         save(png, target, overwrite=False)
 
     assert target.read_bytes() == b"existing"
@@ -397,10 +433,10 @@ def test_save_overwrites_by_default(tmp_path, png):
 
 @respx.mock
 def test_save_a_result_item(tmp_path, viewer):
-    """Verify save() properly downloads and writes a PredictionResultItem."""
+    """Verify save() downloads and writes the picture of a result."""
     respx.get(MEDIA_URL).mock(return_value=httpx.Response(200, content=png_bytes()))
 
-    target = save(result_item(), tmp_path / "solution.png")
+    target = save(api_result(), tmp_path / "solution.png")
 
     assert target.read_bytes() == png_bytes()
     assert not viewer

@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-from guard_client import (
-    GuardError,
+from elhio import (
+    ElhioError,
     TokenEstimate,
     estimate_tokens,
     frames_for,
@@ -32,8 +32,8 @@ def test_frames_round_up(duration, expected):
 
 
 def test_negative_duration_raises():
-    """Ensure that passing a negative duration raises a GuardError."""
-    with pytest.raises(GuardError, match="Expected 0 or greater"):
+    """Ensure that passing a negative duration raises an ElhioError."""
+    with pytest.raises(ElhioError, match="Expected 0 or greater"):
         frames_for(-1.0)
 
 
@@ -45,7 +45,8 @@ def test_negative_duration_raises():
         (1921, 1080, 2, 2),  # one pixel over
         (2560, 1440, 2, 2),  # top of tier 2
         (2561, 1440, 3, 4),
-        (3840, 2160, 3, 4),  # top of tier 3, UHD
+        (3840, 2160, 3, 4),  # UHD
+        (4096, 2160, 3, 4),  # top of tier 3, DCI 4K
     ],
 )
 def test_tier_boundaries(width, height, tier, cost):
@@ -77,21 +78,19 @@ def test_ultrawide_costs_by_long_side():
     assert tier_for(2560, 1080) == (2, 2)
 
 
-def test_dci_4k_raises():
-    """Ensure that DCI 4K resolution raises an error while standard UHD is accepted."""
+def test_dci_4k_costs_the_same_as_uhd():
+    """Ensure that DCI 4K resolution lands in the same tier as standard UHD."""
     assert tier_for(3840, 2160) == (3, 4)
-
-    with pytest.raises(GuardError, match="exceeds the largest tier"):
-        tier_for(4096, 2160)
+    assert tier_for(4096, 2160) == (3, 4)
 
 
 def test_above_top_tier_raises():
     """
-    Ensure that resolutions exceeding the maximum long-side threshold raise a
-    GuardError.
+    Ensure that resolutions exceeding the maximum long-side threshold raise an
+    ElhioError.
     """
-    with pytest.raises(GuardError, match=r"long side \(3841\)"):
-        tier_for(3841, 100)
+    with pytest.raises(ElhioError, match=r"long side \(4097\)"):
+        tier_for(4097, 100)
 
 
 @pytest.mark.parametrize(
@@ -105,8 +104,8 @@ def test_above_top_tier_raises():
     ],
 )
 def test_non_positive_dimensions_raise(width, height):
-    """Verify that zero or negative dimensions raise a GuardError."""
-    with pytest.raises(GuardError, match="must be positive"):
+    """Verify that zero or negative dimensions raise an ElhioError."""
+    with pytest.raises(ElhioError, match="must be positive"):
         tier_for(width, height)
 
 
@@ -164,9 +163,9 @@ def test_str_is_readable():
     ],
 )
 def test_out_of_range_inputs_raise(kwargs, message):
-    """Verify that non-positive frame or multiplier inputs raise a GuardError."""
+    """Verify that non-positive frame or multiplier inputs raise an ElhioError."""
     base = {"frames": 1, "width": 800, "height": 600, "multiplier": 1}
     base.update(kwargs)
 
-    with pytest.raises(GuardError, match=message):
+    with pytest.raises(ElhioError, match=message):
         estimate_tokens(**base)

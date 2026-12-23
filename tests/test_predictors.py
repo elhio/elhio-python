@@ -8,7 +8,7 @@ import httpx
 import pytest
 import respx
 
-from guard_client import GuardError, MediaCategory, PredictorOrder, PredictorStatus
+from elhio import ElhioError, MediaCategory, PredictorOrder, PredictorStatus
 
 from .conftest import (
     BASE_URL,
@@ -100,7 +100,7 @@ def test_conflicting_owner_filters_raise_before_any_request(client):
         return_value=httpx.Response(200, json=page_response([]))
     )
 
-    with pytest.raises(GuardError, match="both user_id and organization_id"):
+    with pytest.raises(ElhioError, match="both user_id and organization_id"):
         client.predictors.list(user_id=TARGET_ID, organization_id=ORG_ID)
 
     assert not route.called
@@ -122,7 +122,7 @@ def test_list_validates_before_sending(client, kwargs, message):
     """
     route = respx.get(PREDICTORS_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match=message):
+    with pytest.raises(ElhioError, match=message):
         client.predictors.list(**kwargs)
 
     assert not route.called

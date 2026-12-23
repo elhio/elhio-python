@@ -11,23 +11,28 @@ import httpx
 import pytest
 import respx
 
-from guard_client import (
+from elhio import (
     MAX_HISTORY,
-    GuardError,
-    GuardTimeoutError,
+    ElhioError,
+    ElhioTimeoutError,
     MediaType,
+    OverlayRenderStatus,
     PredictionFailedError,
     PredictionStatus,
 )
 
 from .conftest import (
     BASE_URL,
+    HEATMAP_URL,
+    MEDIA_URL,
     PREDICTION_ID,
     SPACE_ID,
+    TARGET_ID,
     UPLOAD_URL,
     confirm_response,
     create_response,
     detail_response,
+    overlay_entry,
     png_bytes,
     status_response,
 )
@@ -38,12 +43,12 @@ PREDICTIONS_URL = f"{BASE_URL}/api/v1/predictions"
 @pytest.fixture(autouse=True)
 def no_sleep(monkeypatch):
     """Polling tests should not actually wait."""
-    monkeypatch.setattr("guard_client.predictions.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.predictions.time.sleep", lambda _: None)
 
     async def _async_sleep(_):
         return None
 
-    monkeypatch.setattr("guard_client.predictions.asyncio.sleep", _async_sleep)
+    monkeypatch.setattr("elhio.predictions.asyncio.sleep", _async_sleep)
 
 
 @respx.mock
@@ -115,7 +120,7 @@ def test_create_rejects_invalid_dimensions(client, kwargs, message):
     """Verify invalid dimensions are refused before any request is sent."""
     with respx.mock(assert_all_called=False) as router:
         route = router.post(PREDICTIONS_URL)
-        with pytest.raises(GuardError, match=message):
+        with pytest.raises(ElhioError, match=message):
             client.predictions.create(
                 media_type=MediaType.PNG, media_size=1024, **kwargs
             )
@@ -164,11 +169,11 @@ def test_create_overrides_default_space(client):
 
 def test_create_without_space_id_raises():
     """Check that omitting a space ID completely raises a local validation error."""
-    from guard_client import GuardClient
+    from elhio import ElhioClient
 
-    bare = GuardClient(api_key="k", base_url=BASE_URL)
+    bare = ElhioClient(api_key="k", base_url=BASE_URL)
     try:
-        with pytest.raises(GuardError, match="space_id is required"):
+        with pytest.raises(ElhioError, match="space_id is required"):
             bare.predictions.create(media_type=MediaType.PNG, media_size=1)
     finally:
         bare.close()
@@ -238,30 +243,69 @@ def test_get_status(client):
 
 @respx.mock
 def test_get_returns_results(client):
-    """Verify that fetching a prediction retrieves its full detailed results payload."""
+    """Verify that fetching a prediction retrieves its scores, overlays, and media."""
     respx.get(f"{PREDICTIONS_URL}/{PREDICTION_ID}").mock(
         return_value=httpx.Response(200, json=detail_response())
     )
 
     detail = client.predictions.get(PREDICTION_ID)
 
-    assert detail.result_payload is not None
-    assert detail.result_payload.results[0].label == "Deepfake"
-    assert detail.result_payload.results[0].score == 87
+    score = detail.scores[0]
+    assert score.target.id == TARGET_ID
+    assert score.target.name == "Deepfake"
+    assert score.label == "AI-generated or manipulated"
+    assert score.description == "Likely synthetic"
+    assert score.score == 87
+    overlay = detail.overlays[0]
+    assert overlay.status is OverlayRenderStatus.COMPLETED
+    assert overlay.overlay.code == "heatmap"
+    assert overlay.drawn is True
+    assert detail.picture_url == HEATMAP_URL
+    assert detail.media_url == MEDIA_URL
+
+
+@respx.mock
+def test_get_ignores_the_legacy_result_payload(client):
+    """Ensure the legacy result_payload the API still sends is neither read nor kept."""
+    legacy = {"results": [{"target_id": str(TARGET_ID), "score": 1, "label": "x"}]}
+    respx.get(f"{PREDICTIONS_URL}/{PREDICTION_ID}").mock(
+        return_value=httpx.Response(200, json=detail_response(result_payload=legacy))
+    )
+
+    detail = client.predictions.get(PREDICTION_ID)
+
+    assert detail.scores[0].score == 87
+    assert not hasattr(detail, "result_payload")
+
+
+@respx.mock
+def test_get_reads_an_overlay_still_rendering(client):
+    """Verify a heatmap still being drawn has no picture yet."""
+    rendering = overlay_entry(status="processing", output_url=None, drawn=False)
+    respx.get(f"{PREDICTIONS_URL}/{PREDICTION_ID}").mock(
+        return_value=httpx.Response(200, json=detail_response(overlays=[rendering]))
+    )
+
+    detail = client.predictions.get(PREDICTION_ID)
+
+    assert detail.overlays[0].status is OverlayRenderStatus.PROCESSING
+    assert detail.picture_url is None
 
 
 @respx.mock
 def test_get_tolerates_missing_result(client):
-    """A still-processing prediction has no result_payload yet."""
+    """A still-processing prediction has no scores or overlays yet."""
     respx.get(f"{PREDICTIONS_URL}/{PREDICTION_ID}").mock(
         return_value=httpx.Response(
-            200, json=detail_response(status="processing", result_payload=None)
+            200, json=detail_response(status="processing", scores=[], overlays=[])
         )
     )
 
     detail = client.predictions.get(PREDICTION_ID)
 
-    assert detail.result_payload is None
+    assert detail.scores == []
+    assert detail.overlays == []
+    assert detail.picture_url is None
 
 
 @respx.mock
@@ -348,6 +392,19 @@ def test_list_passes_sorting(client):
     assert params["sort_order"] == "asc"
 
 
+@pytest.mark.parametrize("field", ["updated_at", "status"])
+@respx.mock
+def test_list_sorts_by_the_newer_fields(client, field):
+    """Verify predictions can also be sorted by their last change and their status."""
+    route = respx.get(PREDICTIONS_URL).mock(
+        return_value=httpx.Response(200, json={"data": [], "count": 0})
+    )
+
+    client.predictions.list(sort_by=field)
+
+    assert route.calls.last.request.url.params["sort_by"] == field
+
+
 @respx.mock
 def test_list_passes_date_range(client):
     """Ensure that date ranges are correctly formatted as ISO-8601 strings."""
@@ -400,7 +457,7 @@ def test_list_rejects_start_date_beyond_retention(client, too_old):
     """The API keeps one year of history and returns 400 for anything older."""
     route = respx.get(PREDICTIONS_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="only 365 days of history"):
+    with pytest.raises(ElhioError, match="only 365 days of history"):
         client.predictions.list(start_date=too_old)
 
     assert not route.called
@@ -458,7 +515,7 @@ def test_list_rejects_invalid_sort(client):
     """Ensure that an invalid sort order raises an error before hitting the network."""
     route = respx.get(PREDICTIONS_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="Invalid sort_order"):
+    with pytest.raises(ElhioError, match="Invalid sort_order"):
         client.predictions.list(sort_order="sideways")
 
     assert not route.called
@@ -519,7 +576,7 @@ def test_wait_until_done_times_out(client):
         return_value=httpx.Response(200, json=status_response("processing"))
     )
 
-    with pytest.raises(GuardTimeoutError) as exc_info:
+    with pytest.raises(ElhioTimeoutError) as exc_info:
         client.predictions.wait_until_done(PREDICTION_ID, interval=10.0, timeout=0.0)
 
     assert exc_info.value.prediction_id == PREDICTION_ID
@@ -553,12 +610,12 @@ async def test_async_wait_until_done_uses_asyncio_sleep(async_client, monkeypatc
     async def _tracking_sleep(delay):
         calls.append(delay)
 
-    monkeypatch.setattr("guard_client.predictions.asyncio.sleep", _tracking_sleep)
+    monkeypatch.setattr("elhio.predictions.asyncio.sleep", _tracking_sleep)
 
     def _boom(_):
         raise AssertionError("async path must not call time.sleep")
 
-    monkeypatch.setattr("guard_client.predictions.time.sleep", _boom)
+    monkeypatch.setattr("elhio.predictions.time.sleep", _boom)
 
     respx.get(f"{PREDICTIONS_URL}/{PREDICTION_ID}/status").mock(
         side_effect=[
@@ -596,6 +653,6 @@ async def test_async_upload(async_client):
 
 def _make_prediction():
     """Helper to build a valid PredictionCreateResponse for testing."""
-    from guard_client import PredictionCreateResponse
+    from elhio import PredictionCreateResponse
 
     return PredictionCreateResponse.model_validate(create_response())

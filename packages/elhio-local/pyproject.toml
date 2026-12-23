@@ -1,0 +1,75 @@
+[project]
+name = "elhio-local"
+version = "0.1.0"
+description = "The local detection engine of the Elhio Python client, which lets Elhio check images and videos on your own device"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+authors = [{ name = "Elhio" }]
+keywords = [
+    "content-moderation",
+    "content-safety",
+    "ai-generated",
+    "deepfake",
+    "violence",
+    "image-moderation",
+    "video-moderation",
+    "trust-and-safety",
+    "c2pa",
+    "content-credentials",
+    "provenance",
+    "exif",
+    "metadata",
+    "computer-vision",
+    "onnx",
+    "on-device",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Video",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
+dependencies = [
+    "numpy>=1.24.4",
+    "onnxruntime>=1.20.1,<1.24; python_version < '3.11'",
+    "onnxruntime>=1.20.1; python_version >= '3.11'",
+    "pillow>=10.4.0",
+    "pillow-heif>=1.0.0",
+    "av>=14.0.0",
+    "c2pa-python>=0.38.0",
+]
+
+[project.urls]
+Homepage = "https://elhio.com/"
+Repository = "https://github.com/elhio/elhio-python"
+Issues = "https://github.com/elhio/elhio-python/issues"
+Changelog = "https://github.com/elhio/elhio-python/releases"
+
+[build-system]
+# pinned, since the lockfile does not cover what builds the package
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/elhio_local"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config"]
+
+[tool.mypy]
+packages = ["elhio_local"]
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["av", "av.*", "c2pa", "pillow_heif", "onnxruntime", "onnxruntime.*"]
+ignore_missing_imports = true

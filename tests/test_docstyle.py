@@ -14,7 +14,7 @@ import pathlib
 
 import pytest
 
-SRC = pathlib.Path(__file__).resolve().parent.parent / "src" / "guard_client"
+SRC = pathlib.Path(__file__).resolve().parent.parent / "src" / "elhio"
 Definition = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -63,7 +63,7 @@ def test_summaries_start_on_the_line_below_the_quotes(path):
     for name, node in _definitions(path):
         raw = ast.get_docstring(node, clean=False)
         # an expanded docstring starts with the newline after the opening quotes;
-        # """Summary.""" and """Summary\n...""" both start with the text itself.
+        # """Summary.""" and """Summary\n...""" both start with the text itself
         if raw is not None and not raw.startswith("\n"):
             offenders.append(name)
 

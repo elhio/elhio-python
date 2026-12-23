@@ -16,55 +16,105 @@ jobs:
   validate:
     uses: ./.github/workflows/validate.yml
 
-  build:
+  check:
     needs: validate
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Refuse a tag that is not on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - name: Set up uv
         uses: astral-sh/setup-uv@v9.0.0
         with:
+          version: '0.13.3'
           python-version: '3.12'
-      - name: Check the release tag matches the package version
+      - name: Check the release tag matches both packages and the pin between them
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          tag="${TAG#v}"
-          version="$(uv version --short)"
-          if [ "$tag" != "$version" ]; then
-            echo "::error::Release tag '$TAG' does not match the version in pyproject.toml ('$version')."
-            echo "Bump pyproject.toml, or retag the release."
-            exit 1
-          fi
-          echo "Releasing guard-client $version"
-      - name: Build the package
-        run: uv build
-      - name: Upload distributions
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-dist
-          path: dist/
-          retention-days: 7
+          uv run --no-project python - <<'EOF'
+          import os, sys, tomllib
 
-  publish-pypi:
-    needs: build
+          tag = os.environ["TAG"].removeprefix("v")
+          with open("pyproject.toml", "rb") as handle:
+              client = tomllib.load(handle)["project"]
+          with open("packages/elhio-local/pyproject.toml", "rb") as handle:
+              local = tomllib.load(handle)["project"]
+
+          errors = []
+          if client["version"] != tag:
+              errors.append(f"elhio is at {client['version']}")
+          if local["version"] != tag:
+              errors.append(f"elhio-local is at {local['version']}")
+          pin = f"elhio-local=={tag}"
+          if client["optional-dependencies"]["local"] != [pin]:
+              errors.append(f"elhio[local] requires {client['optional-dependencies']['local']}, not [{pin!r}]")
+
+          if errors:
+              for error in errors:
+                  print(f"::error::Release tag '{os.environ['TAG']}' does not match: {error}.")
+              print("Bump both pyproject.toml files and the pin, or retag the release.")
+              sys.exit(1)
+          print(f"Releasing elhio and elhio-local {tag}")
+          EOF
+
+  publish-elhio-local:
+    needs: check
     runs-on: ubuntu-latest
     environment:
-      name: production
+      name: pypi-elhio-local
+      url: https://pypi.org/project/elhio-local/
     permissions:
       id-token: write
     steps:
       - name: Download distributions
         uses: actions/download-artifact@v8
         with:
-          name: release-dist
-          path: dist
-      - name: Publish package distributions to PyPI
+          name: dist-${{ github.sha }}
+          path: all
+      - name: Select the elhio-local distributions
+        run: |
+          set -euo pipefail
+          mkdir dist
+          mv all/elhio_local-* dist/
+          ls dist
+          test "$(ls dist | wc -l)" -eq 2
+      - name: Publish elhio-local to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+
+  publish-elhio:
+    needs: publish-elhio-local
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi-elhio
+      url: https://pypi.org/project/elhio/
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: dist-${{ github.sha }}
+          path: all
+      - name: Select the elhio distributions
+        run: |
+          set -euo pipefail
+          mkdir dist
+          mv all/elhio-[0-9]* dist/
+          ls dist
+          test "$(ls dist | wc -l)" -eq 2
+      - name: Publish elhio to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
 
   attach-assets:
-    needs: build
+    needs: check
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -72,7 +122,7 @@ jobs:
       - name: Download distributions
         uses: actions/download-artifact@v8
         with:
-          name: release-dist
+          name: dist-${{ github.sha }}
           path: dist
 
       - name: Upload assets to release
@@ -83,7 +133,7 @@ jobs:
             dist/*.tar.gz
 
   docs:
-    needs: publish-pypi
+    needs: publish-elhio
     runs-on: ubuntu-latest
     environment:
       name: production
@@ -93,11 +143,12 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v9.0.0
         with:
+          version: '0.13.3'
           python-version: '3.12'
       - name: Install the docs group
         run: uv sync --locked --group docs
       - name: Build the documentation
-        run: uv run python scripts/build_docs.py --strict
+        run: uv run --no-sync python scripts/build_docs.py --strict
       - name: Upload the documentation to MinIO
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.MINIO_ACCESS_KEY }}
@@ -117,8 +168,11 @@ jobs:
           # variable controls this, so it goes in the runner's throwaway CLI config.
           aws configure set default.s3.addressing_style path
 
-          package="$(uv run python -c "import json; print(json.load(open('docs/docs.json'))['package'])")"
-          version="$(uv run python -c "import json; print(json.load(open('docs/docs.json'))['version'])")"
+          # One document covers both packages: the local detector is described inside
+          # the client's, under `extras`, and is read from the client's folder.
+          document=docs/docs.json
+          package="$(uv run --no-sync python -c "import json, sys; print(json.load(open(sys.argv[1]))['package'])" "$document")"
+          version="$(uv run --no-sync python -c "import json, sys; print(json.load(open(sys.argv[1]))['version'])" "$document")"
           key="docs/${package}/${version}.json"
 
           # `--endpoint-url` is passed explicitly even though AWS_ENDPOINT_URL_S3 is
@@ -132,14 +186,14 @@ jobs:
             echo "::notice::${key} already exists; leaving it untouched."
           else
             aws --endpoint-url "$AWS_ENDPOINT_URL_S3" \
-              s3 cp docs/docs.json "s3://${BUCKET}/${key}" \
+              s3 cp "$document" "s3://${BUCKET}/${key}" \
               --content-type application/json \
               --cache-control "public, max-age=31536000, immutable"
             echo "Uploaded ${key}"
           fi
 
           aws --endpoint-url "$AWS_ENDPOINT_URL_S3" \
-            s3 cp docs/docs.json "s3://${BUCKET}/docs/${package}/latest.json" \
+            s3 cp "$document" "s3://${BUCKET}/docs/${package}/latest.json" \
             --content-type application/json \
             --cache-control "no-cache"
           echo "Updated docs/${package}/latest.json"

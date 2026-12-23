@@ -10,14 +10,14 @@ import httpx
 import pytest
 import respx
 
-from guard_client import (
-    GuardAPIError,
-    GuardAuthError,
-    GuardConflictError,
-    GuardError,
-    GuardNotFoundError,
-    GuardPaymentRequiredError,
-    GuardServerError,
+from elhio import (
+    ElhioAPIError,
+    ElhioAuthError,
+    ElhioConflictError,
+    ElhioError,
+    ElhioNotFoundError,
+    ElhioPaymentRequiredError,
+    ElhioServerError,
     MediaCategory,
     SpaceOrder,
     SpaceStatus,
@@ -90,13 +90,13 @@ def test_create_uses_client_organization_default(isolate_env):
     Ensure the client-level default organization ID is used when no owner is explicitly
     named.
     """
-    from guard_client import GuardClient
+    from elhio import ElhioClient
 
     route = respx.post(SPACES_URL).mock(
         return_value=httpx.Response(200, json=space_response())
     )
 
-    with GuardClient(api_key=API_KEY, organization_id=ORG_ID, base_url=BASE_URL) as c:
+    with ElhioClient(api_key=API_KEY, organization_id=ORG_ID, base_url=BASE_URL) as c:
         c.spaces.create(name="Defaulted", predictor_id=PREDICTOR_ID)
 
     assert body_of(route)["organization_id"] == str(ORG_ID)
@@ -105,13 +105,13 @@ def test_create_uses_client_organization_default(isolate_env):
 @respx.mock
 def test_explicit_user_id_beats_organization_default(isolate_env):
     """Ensure an explicit user ID overrides the client-level default organization ID."""
-    from guard_client import GuardClient
+    from elhio import ElhioClient
 
     route = respx.post(SPACES_URL).mock(
         return_value=httpx.Response(200, json=space_response())
     )
 
-    with GuardClient(api_key=API_KEY, organization_id=ORG_ID, base_url=BASE_URL) as c:
+    with ElhioClient(api_key=API_KEY, organization_id=ORG_ID, base_url=BASE_URL) as c:
         c.spaces.create(name="Personal", predictor_id=PREDICTOR_ID, user_id=USER_ID)
 
     body = body_of(route)
@@ -136,6 +136,8 @@ def test_create_sends_all_supplied_fields(client):
         is_public=True,
         organization_id=ORG_ID,
         enabled_target_ids=[TARGET_ID],
+        enabled_media=[MediaCategory.IMAGE, "video", "image"],
+        max_media_size=10_000_000,
         dedicated_runner_ids=[RUNNER_ID],
     )
 
@@ -146,6 +148,8 @@ def test_create_sends_all_supplied_fields(client):
         "description": "Everything set",
         "organization_id": str(ORG_ID),
         "enabled_target_ids": [str(TARGET_ID)],
+        "enabled_media": ["image", "video"],
+        "max_media_size": 10_000_000,
         "dedicated_runner_ids": [str(RUNNER_ID)],
     }
 
@@ -165,6 +169,8 @@ def test_create_omits_unset_optionals(client):
     for absent in (
         "description",
         "enabled_target_ids",
+        "enabled_media",
+        "max_media_size",
         "dedicated_runner_ids",
         "user_id",
     ):
@@ -250,6 +256,12 @@ def test_create_dedupes_target_ids_preserving_order(client):
             {"user_id": USER_ID, "dedicated_runner_ids": [RUNNER_ID]},
             "only available for organization spaces",
         ),
+        ({"organization_id": ORG_ID, "enabled_media": []}, "at least one category"),
+        ({"organization_id": ORG_ID, "enabled_media": ["audio"]}, "enabled_media"),
+        ({"organization_id": ORG_ID, "max_media_size": -1}, "max_media_size"),
+        ({"organization_id": ORG_ID, "max_media_size": 2**31}, "max_media_size"),
+        ({"organization_id": ORG_ID, "max_media_size": True}, "max_media_size"),
+        ({"organization_id": ORG_ID, "max_media_size": 1.5}, "max_media_size"),
     ],
 )
 @respx.mock
@@ -261,7 +273,7 @@ def test_create_validates_before_sending(client, kwargs, message):
     route = respx.post(SPACES_URL).mock(return_value=httpx.Response(200))
     kwargs.setdefault("name", "Valid Name")
 
-    with pytest.raises(GuardError, match=message):
+    with pytest.raises(ElhioError, match=message):
         client.spaces.create(predictor_id=PREDICTOR_ID, **kwargs)
 
     assert not route.called
@@ -270,11 +282,11 @@ def test_create_validates_before_sending(client, kwargs, message):
 @pytest.mark.parametrize(
     ("status", "expected", "detail"),
     [
-        (409, GuardConflictError, "A space with this name already exists"),
-        (402, GuardPaymentRequiredError, "User needs active subscription"),
-        (403, GuardAuthError, "Predictor is not enabled in your active subscription"),
-        (404, GuardNotFoundError, "One or more targets not found"),
-        (400, GuardAPIError, "Cannot create space without an owner"),
+        (409, ElhioConflictError, "A space with this name already exists"),
+        (402, ElhioPaymentRequiredError, "User needs active subscription"),
+        (403, ElhioAuthError, "Predictor is not enabled in your active subscription"),
+        (404, ElhioNotFoundError, "One or more targets not found"),
+        (400, ElhioAPIError, "Cannot create space without an owner"),
     ],
 )
 @respx.mock
@@ -302,16 +314,16 @@ def test_create_is_never_retried(monkeypatch):
     Ensure creation requests are not retried to prevent creating duplicate resources on
     transient errors.
     """
-    from guard_client import GuardClient
+    from elhio import ElhioClient
 
-    monkeypatch.setattr("guard_client.transport.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.transport.time.sleep", lambda _: None)
     route = respx.post(SPACES_URL).mock(
         return_value=httpx.Response(503, json={"detail": "unavailable"})
     )
 
-    retrying = GuardClient(api_key=API_KEY, base_url=BASE_URL, max_retries=3)
+    retrying = ElhioClient(api_key=API_KEY, base_url=BASE_URL, max_retries=3)
     try:
-        with pytest.raises(GuardServerError):
+        with pytest.raises(ElhioServerError):
             retrying.spaces.create(
                 name="Once Only", predictor_id=PREDICTOR_ID, organization_id=ORG_ID
             )
@@ -346,7 +358,7 @@ async def test_async_create_validates_before_sending(async_client):
     """
     route = respx.post(SPACES_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="needs an owner"):
+    with pytest.raises(ElhioError, match="needs an owner"):
         await async_client.spaces.create(name="No Owner", predictor_id=PREDICTOR_ID)
 
     assert not route.called
@@ -458,10 +470,11 @@ def test_get_parses_space_detail(client):
     assert detail.predictor_id == PREDICTOR_ID
     assert detail.max_media_size == 52428800
     # enabled_targets are full Target objects here, not the names the list endpoint
-    # returns.
+    # returns
     assert [t.name for t in detail.enabled_targets] == ["Deepfake"]
     assert detail.enabled_targets[0].reactions == {1: "Real photo", 2: "AI generated"}
-    assert detail.target_thresholds[0].blur_threshold == 50
+    assert detail.organization_handle == "test-org"
+    assert detail.dedicated_runner_ids == []
     assert detail.owner_name == "Test Org"
 
 
@@ -477,6 +490,38 @@ async def test_async_get_space_detail(async_client):
     detail = await async_client.spaces.get(SPACE_ID)
 
     assert detail.predictor_multiplier == 3
+
+
+@respx.mock
+def test_blank_search_is_left_out(client):
+    """Ensure a blank search counts as unset rather than matching every name."""
+    route = respx.get(SPACES_URL).mock(
+        return_value=httpx.Response(200, json=spaces_page_response())
+    )
+
+    client.spaces.list(search="   ")
+
+    assert "search" not in params_of(route)
+
+
+@respx.mock
+def test_list_parses_the_owner_fields(client):
+    """Verify the owner handles and pictures of a listed space are parsed."""
+    respx.get(SPACES_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json=spaces_page_response(
+                items=[space_response(organization_logo_url="https://cdn/logo.png")]
+            ),
+        )
+    )
+
+    space = client.spaces.list()[0]
+
+    assert space.organization_handle == "test-org"
+    assert space.organization_logo_url == "https://cdn/logo.png"
+    assert space.user_handle is None
+    assert space.user_avatar_url is None
 
 
 @respx.mock
@@ -497,6 +542,8 @@ def test_defaults_send_only_pagination(client):
         "predictor_id",
         "is_public",
         "sort_by",
+        "search",
+        "include_organizations",
     ):
         assert absent not in params
 
@@ -516,6 +563,8 @@ def test_all_filters_reach_the_query_string(client):
         predictor_id=PREDICTOR_ID,
         is_public=True,
         is_default=False,
+        search="  test  ",
+        include_organizations=True,
         statuses=["active"],
         sort_by="name",
         sort_order="desc",
@@ -528,6 +577,8 @@ def test_all_filters_reach_the_query_string(client):
     assert params["predictor_id"] == str(PREDICTOR_ID)
     assert params["is_public"] == "true"
     assert params["is_default"] == "false"
+    assert params["search"] == "test"
+    assert params["include_organizations"] == "true"
     assert params.get_list("statuses") == ["active"]
     assert params["sort_by"] == "name"
     assert params["sort_order"] == "desc"
@@ -560,7 +611,7 @@ def test_boolean_filters_reject_non_booleans(client, value):
     """
     route = respx.get(SPACES_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="Expected a boolean: True or False"):
+    with pytest.raises(ElhioError, match="Expected a boolean: True or False"):
         client.spaces.list(is_public=value)
 
     assert not route.called
@@ -588,7 +639,7 @@ def test_conflicting_owner_filters_raise_before_any_request(client):
     """
     route = respx.get(SPACES_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="both user_id and organization_id"):
+    with pytest.raises(ElhioError, match="both user_id and organization_id"):
         client.spaces.list(user_id=SPACE_ID, organization_id=ORG_ID)
 
     assert not route.called
@@ -612,7 +663,7 @@ def test_invalid_filter_values_raise(client, kwargs, message):
     """
     route = respx.get(SPACES_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match=message):
+    with pytest.raises(ElhioError, match=message):
         client.spaces.list(**kwargs)
 
     assert not route.called
@@ -631,7 +682,7 @@ def test_invalid_pagination_raises(client, kwargs, message):
     """Ensure out-of-range pagination options trigger local validation failures."""
     route = respx.get(SPACES_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match=message):
+    with pytest.raises(ElhioError, match=message):
         client.spaces.list(**kwargs)
 
     assert not route.called
@@ -765,7 +816,7 @@ async def test_async_list_validates_filters(async_client):
     """
     route = respx.get(SPACES_URL).mock(return_value=httpx.Response(200))
 
-    with pytest.raises(GuardError, match="Invalid sort_by"):
+    with pytest.raises(ElhioError, match="Invalid sort_by"):
         await async_client.spaces.list(sort_by="nope")
 
     assert not route.called

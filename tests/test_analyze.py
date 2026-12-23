@@ -10,20 +10,22 @@ import httpx
 import pytest
 import respx
 
-from guard_client import (
-    AsyncGuardClient,
+from elhio import (
+    AsyncElhioClient,
+    ElhioClient,
+    ElhioError,
     Engine,
-    GuardClient,
-    GuardError,
     MediaType,
     PredictionFailedError,
     UnsupportedMediaTypeError,
 )
-from guard_client.probe import MediaInfo
+from elhio.probe import MediaInfo
 
 from .conftest import (
     API_KEY,
     BASE_URL,
+    HEATMAP_URL,
+    MEDIA_URL,
     PREDICTION_ID,
     SPACE_ID,
     TARGET_ID,
@@ -41,12 +43,12 @@ PREDICTIONS_URL = f"{BASE_URL}/api/v1/predictions"
 @pytest.fixture(autouse=True)
 def no_sleep(monkeypatch):
     """Ensure polling tests do not actually wait during execution."""
-    monkeypatch.setattr("guard_client.predictions.time.sleep", lambda _: None)
+    monkeypatch.setattr("elhio.predictions.time.sleep", lambda _: None)
 
     async def _async_sleep(_):
         return None
 
-    monkeypatch.setattr("guard_client.predictions.asyncio.sleep", _async_sleep)
+    monkeypatch.setattr("elhio.predictions.asyncio.sleep", _async_sleep)
 
 
 def mock_full_lifecycle(status: str = "completed"):
@@ -78,22 +80,36 @@ def test_analyze_runs_full_lifecycle(client, png):
     for name, route in routes.items():
         assert route.called, f"{name} was never called"
 
-    assert result.engine is Engine.CLOUD
+    assert result.engine is Engine.API
     assert result.prediction_id == PREDICTION_ID
     assert result.max_score == 87
-    assert result.results[0].label == "Deepfake"
+    assert result.scores[0].target.name == "Deepfake"
+    assert result.scores[0].label == "AI-generated or manipulated"
     assert result.score_for(TARGET_ID) == 87
 
 
 @respx.mock
-def test_cloud_results_leave_the_local_only_fields_unset(client, png):
-    """Ensure cloud results leave local-only fields like detected and matches unset."""
+def test_analyze_carries_the_overlays_and_media(client, png):
+    """Ensure analyze hands back the overlays and media links of the prediction."""
     mock_full_lifecycle()
 
     result = client.analyze(png)
 
-    assert result.results[0].detected is None
-    assert result.results[0].matches is None
+    assert [o.overlay.code for o in result.overlays] == ["heatmap"]
+    assert result.picture_url == HEATMAP_URL
+    assert result.media_url == MEDIA_URL
+    assert result.media_expires_at is None
+
+
+@respx.mock
+def test_api_results_leave_the_local_only_fields_unset(client, png):
+    """Ensure API results leave local-only fields like detected and matches unset."""
+    mock_full_lifecycle()
+
+    result = client.analyze(png)
+
+    assert result.scores[0].detected is None
+    assert result.scores[0].matches is None
 
 
 @respx.mock
@@ -150,7 +166,7 @@ def test_analyze_declares_the_probed_dimensions(client, png):
 def test_analyze_declares_a_videos_duration(client, monkeypatch):
     """Verify a video declares its duration along with its dimensions."""
     monkeypatch.setattr(
-        "guard_client.client.probe_media",
+        "elhio.client.probe_media",
         lambda *_, **__: MediaInfo(
             media_type=MediaType.MP4,
             width=1280,
@@ -172,9 +188,9 @@ def test_analyze_without_readable_dimensions_still_runs(client, png, monkeypatch
     """Ensure media the probe cannot read is analyzed without declared dimensions."""
 
     def unreadable(*_, **__):
-        raise GuardError("cannot read the header")
+        raise ElhioError("cannot read the header")
 
-    monkeypatch.setattr("guard_client.client.probe_media", unreadable)
+    monkeypatch.setattr("elhio.client.probe_media", unreadable)
     routes = mock_full_lifecycle()
 
     result = client.analyze(png)
@@ -243,12 +259,16 @@ def test_analyze_handles_empty_results(client, png):
         return_value=httpx.Response(200, json=status_response("completed"))
     )
     respx.get(f"{PREDICTIONS_URL}/{PREDICTION_ID}").mock(
-        return_value=httpx.Response(200, json=detail_response(result_payload=None))
+        return_value=httpx.Response(
+            200, json=detail_response(scores=[], overlays=[], media_url=None)
+        )
     )
 
     result = client.analyze(png_bytes())
 
-    assert result.results == []
+    assert result.scores == []
+    assert result.overlays == []
+    assert result.picture_url is None
     assert result.max_score == 0
     assert result.score_for(TARGET_ID) is None
 
@@ -279,35 +299,35 @@ def test_analyze_space_id_override(client, png):
 
 def test_analyze_without_space_id_raises(png):
     """Check that omitting a space ID completely raises a validation error."""
-    bare = GuardClient(api_key=API_KEY, base_url=BASE_URL)
+    bare = ElhioClient(api_key=API_KEY, base_url=BASE_URL)
     try:
-        with pytest.raises(GuardError, match="space_id is required"):
+        with pytest.raises(ElhioError, match="space_id is required"):
             bare.analyze(png)
     finally:
         bare.close()
 
 
-def test_cloud_client_requires_api_key(monkeypatch):
-    """Verify the cloud engine requires an API key."""
-    monkeypatch.delenv("GUARD_API_KEY", raising=False)
+def test_api_client_requires_api_key(monkeypatch):
+    """Verify the API engine requires an API key."""
+    monkeypatch.delenv("ELHIO_API_KEY", raising=False)
 
-    with pytest.raises(GuardError, match="API key is required"):
-        GuardClient(space_id=SPACE_ID)
+    with pytest.raises(ElhioError, match="API key is required"):
+        ElhioClient(space_id=SPACE_ID)
 
 
 def test_local_client_needs_no_api_key(monkeypatch):
     """Verify the local engine initializes successfully without an API key."""
-    monkeypatch.delenv("GUARD_API_KEY", raising=False)
+    monkeypatch.delenv("ELHIO_API_KEY", raising=False)
 
-    client = GuardClient(engine="local")
+    client = ElhioClient(engine="local")
 
     assert client.engine is Engine.LOCAL
 
 
 def test_unknown_engine_rejected():
     """Check that passing an invalid engine name raises an error."""
-    with pytest.raises(GuardError, match=r"Invalid engine='quantum'.*'cloud', 'local'"):
-        GuardClient(api_key=API_KEY, engine="quantum")
+    with pytest.raises(ElhioError, match=r"Invalid engine='quantum'.*'api', 'local'"):
+        ElhioClient(api_key=API_KEY, engine="quantum")
 
 
 @respx.mock
@@ -320,7 +340,7 @@ async def test_async_analyze_runs_full_lifecycle(async_client, png):
     for name, route in routes.items():
         assert route.called, f"{name} was never called"
 
-    assert result.engine is Engine.CLOUD
+    assert result.engine is Engine.API
     assert result.prediction_id == PREDICTION_ID
     assert result.max_score == 87
 
@@ -336,9 +356,9 @@ async def test_async_analyze_raises_on_canceled(async_client, png):
     assert exc_info.value.status == "canceled"
 
 
-async def test_async_cloud_client_requires_api_key(monkeypatch):
-    """Verify the async cloud client requires an API key."""
-    monkeypatch.delenv("GUARD_API_KEY", raising=False)
+async def test_async_api_client_requires_api_key(monkeypatch):
+    """Verify the async API client requires an API key."""
+    monkeypatch.delenv("ELHIO_API_KEY", raising=False)
 
-    with pytest.raises(GuardError, match="API key is required"):
-        AsyncGuardClient(space_id=SPACE_ID)
+    with pytest.raises(ElhioError, match="API key is required"):
+        AsyncElhioClient(space_id=SPACE_ID)
