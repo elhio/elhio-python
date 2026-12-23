@@ -7,7 +7,7 @@ ignores unknown fields so that additive backend changes never break the client.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Any, Dict, Generic, Iterator, List, Optional, Type, TypeVar, Union
 from uuid import UUID
@@ -1037,8 +1037,8 @@ class Share(_Base):
         deadline = self.expired_at
         if deadline.tzinfo is None:
             # match the server, which works in UTC
-            deadline = deadline.replace(tzinfo=timezone.utc)
-        return deadline <= datetime.now(timezone.utc)
+            deadline = deadline.replace(tzinfo=UTC)
+        return deadline <= datetime.now(UTC)
 
 
 class Runner(_Base):

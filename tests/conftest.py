@@ -7,7 +7,7 @@ from __future__ import annotations
 import os
 import struct
 import zlib
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, Dict, List, Optional
 from uuid import UUID, uuid4
 
@@ -60,7 +60,7 @@ def jpeg_bytes() -> bytes:
 
 def _now() -> str:
     """Return the current UTC time as an ISO-8601 string."""
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def create_response(**overrides: Any) -> Dict[str, Any]:
@@ -293,7 +293,7 @@ def share_response(**overrides: Any) -> Dict[str, Any]:
     payload: Dict[str, Any] = {
         "id": str(SHARE_ID),
         "created_at": _now(),
-        "expired_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
+        "expired_at": (datetime.now(UTC) + timedelta(days=7)).isoformat(),
         "prediction_id": str(PREDICTION_ID),
         "target_id": str(TARGET_ID),
         "expires_in": 7,
