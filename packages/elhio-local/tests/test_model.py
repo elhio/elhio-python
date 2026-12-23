@@ -305,8 +305,11 @@ class TestModelSource:
         found = ModelSource().analyze(jpeg_bytes(64, 48), "image/jpeg")
         result = found["aiGenerated"]
 
-        assert result.confidence == pytest.approx(25.7501, abs=1e-3)
-        assert result.matches[0].confidence == 26
+        # the last digits move between onnxruntime builds and CPUs, so the value is
+        # pinned loosely and the rounding is what gets checked
+        assert result.confidence == pytest.approx(25.75, abs=0.05)
+        assert result.confidence != round(result.confidence)
+        assert result.matches[0].confidence == round(result.confidence) == 26
 
     def test_a_confident_score_and_a_quiet_one_point_opposite_ways(self) -> None:
         found = ModelSource().analyze(jpeg_bytes(64, 48), "image/jpeg")
