@@ -19,10 +19,10 @@ from .local import LocalRunner
 from .media import MediaSource, resolve_media, resolve_media_async
 from .models import DetectionResult, Engine, MediaType, PredictionDetail, coerce_enum
 from .predictions import (
-    DEFAULT_POLL_INTERVAL,
     DEFAULT_POLL_TIMEOUT,
     AsyncPredictions,
     Predictions,
+    validate_poll_interval,
 )
 from .predictors import AsyncPredictors, Predictors
 from .probe import probe_media
@@ -398,7 +398,7 @@ class ElhioClient(_ClientBase):
         filename: Optional[str] = None,
         user_id: Optional[IdLike] = None,
         account_id: Optional[IdLike] = None,
-        poll_interval: float = DEFAULT_POLL_INTERVAL,
+        poll_interval: Optional[float] = None,
         timeout: float = DEFAULT_POLL_TIMEOUT,
     ) -> DetectionResult:
         """
@@ -416,7 +416,8 @@ class ElhioClient(_ClientBase):
             filename: Used for detection and for naming the uploaded file.
             user_id: Owning user, for a user-owned prediction.
             account_id: Owning service account.
-            poll_interval: Seconds between status polls.
+            poll_interval: Fixed seconds between status polls. Leave it out for the
+                growing waits of `Predictions.wait_until_done`.
             timeout: Seconds to wait for processing before giving up.
 
         Returns:
@@ -445,6 +446,7 @@ class ElhioClient(_ClientBase):
         if self._effective_engine(engine) is Engine.LOCAL:
             return self._local.analyze(data, media_type=resolved_type, filename=name)
 
+        validate_poll_interval(poll_interval, field="poll_interval")
         prediction = self.predictions.create(
             media_type=resolved_type,
             media_size=len(data),
@@ -677,7 +679,7 @@ class AsyncElhioClient(_ClientBase):
         filename: Optional[str] = None,
         user_id: Optional[IdLike] = None,
         account_id: Optional[IdLike] = None,
-        poll_interval: float = DEFAULT_POLL_INTERVAL,
+        poll_interval: Optional[float] = None,
         timeout: float = DEFAULT_POLL_TIMEOUT,
     ) -> DetectionResult:
         """
@@ -696,6 +698,7 @@ class AsyncElhioClient(_ClientBase):
                 data, media_type=resolved_type, filename=name
             )
 
+        validate_poll_interval(poll_interval, field="poll_interval")
         prediction = await self.predictions.create(
             media_type=resolved_type,
             media_size=len(data),

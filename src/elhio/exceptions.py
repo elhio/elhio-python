@@ -207,8 +207,13 @@ class ElhioRateLimitError(ElhioAPIError):
     """
     Too many requests (429).
 
-    Requests are retried automatically up to `max_retries` while honoring the
-    `Retry-After` header. This error surfaces only once those attempts are exhausted.
+    The API counts requests per route in fixed windows, per user, or per organization
+    for service accounts. Requests are retried automatically up to `max_retries`, each
+    after its `Retry-After`, 30 seconds at most. This error surfaces only once those
+    attempts are exhausted.
+
+    `wait_until_done` never raises it for a status check: it waits the refusal out
+    within its timeout.
 
     Args:
         *args: Forwarded to `ElhioAPIError`.
@@ -217,7 +222,8 @@ class ElhioRateLimitError(ElhioAPIError):
         **kwargs: Forwarded to `ElhioAPIError`.
 
     Attributes:
-        retry_after: Seconds from the `Retry-After` header, or `None`.
+        retry_after: Seconds left in the window, from the `Retry-After` header, or
+            `None`.
     """
 
     def __init__(
@@ -239,8 +245,13 @@ class ElhioServerError(ElhioAPIError):
     """
     The API failed to handle the request (5xx).
 
-    These are retried automatically for idempotent calls. Create operations are never
-    replayed so this surfaces immediately for them.
+    These are retried automatically up to `max_retries` for idempotent calls, and for
+    creating a prediction and confirming its upload, which are safe to repeat. Other
+    `POST` and `PATCH` calls and the removal of a runner are not replayed, so this
+    surfaces at once for them.
+
+    `wait_until_done` never raises it for a status check: it waits the failure out
+    within its timeout.
     """
 
 

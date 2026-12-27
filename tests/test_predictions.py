@@ -38,6 +38,45 @@ from .conftest import (
 )
 
 PREDICTIONS_URL = f"{BASE_URL}/api/v1/predictions"
+STATUS_URL = f"{PREDICTIONS_URL}/{PREDICTION_ID}/status"
+
+
+class _Clock:
+    """A clock that polling sleeps on, so its waits are counted instead of waited."""
+
+    def __init__(self):
+        """Start at zero, with no waits yet."""
+        self.now = 0.0
+        self.waits = []
+
+    def monotonic(self):
+        """Return the time the waits so far have added up to."""
+        return self.now
+
+    def sleep(self, seconds):
+        """Note the wait, and let it pass at once."""
+        self.waits.append(seconds)
+        self.now += seconds
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Put the synchronous poller on a clock of the test's own."""
+    clock = _Clock()
+    monkeypatch.setattr("elhio.predictions.time.monotonic", clock.monotonic)
+    monkeypatch.setattr("elhio.predictions.time.sleep", clock.sleep)
+    return clock
+
+
+def _statuses(*statuses):
+    """Build the answers of consecutive status checks."""
+    return [httpx.Response(200, json=status_response(status)) for status in statuses]
+
+
+def _rate_limited(retry_after=None):
+    """Build the refusal of a status check past the API's rate limit."""
+    headers = {} if retry_after is None else {"retry-after": str(retry_after)}
+    return httpx.Response(429, json={"detail": "Rate limit exceeded."}, headers=headers)
 
 
 @pytest.fixture(autouse=True)
@@ -584,6 +623,99 @@ def test_wait_until_done_times_out(client):
 
 
 @respx.mock
+def test_wait_until_done_waits_a_second_then_longer_up_to_five(client, clock):
+    """Left to itself, the wait grows by half each time and stops growing at five."""
+    route = respx.get(STATUS_URL).mock(
+        side_effect=_statuses(*["processing"] * 7, "completed")
+    )
+
+    client.predictions.wait_until_done(PREDICTION_ID)
+
+    # nothing is asked at once: right after the upload no result can be there
+    assert clock.waits == [1.0, 1.5, 2.25, 3.375, 5.0, 5.0, 5.0, 5.0]
+    assert route.call_count == 8
+
+
+@respx.mock
+def test_wait_until_done_with_an_interval_checks_at_once_and_keeps_its_pace(
+    client, clock
+):
+    """An interval a caller sets stays what it was: fixed, the first check at once."""
+    route = respx.get(STATUS_URL).mock(
+        side_effect=_statuses("processing", "processing", "completed")
+    )
+
+    client.predictions.wait_until_done(PREDICTION_ID, interval=2)
+
+    assert clock.waits == [2, 2]
+    assert route.call_count == 3
+
+
+@respx.mock
+def test_wait_until_done_waits_out_a_rate_limit(clock):
+    """
+    A refused status check is no failure: the prediction runs on, and is paid for.
+    """
+    from elhio import ElhioClient
+
+    route = respx.get(STATUS_URL).mock(
+        side_effect=[
+            *_statuses("processing"),
+            _rate_limited(retry_after=7),
+            *_statuses("completed"),
+        ]
+    )
+
+    # with the transport's retries on: it must leave this refusal to the wait
+    with ElhioClient(api_key="test-key", base_url=BASE_URL, max_retries=3) as client:
+        result = client.predictions.wait_until_done(PREDICTION_ID)
+
+    assert result.status is PredictionStatus.COMPLETED
+    # the wait the API names takes the place of the next one
+    assert clock.waits == [1.0, 1.5, 7.0]
+    assert route.call_count == 3
+
+
+@respx.mock
+def test_wait_until_done_keeps_its_waits_after_a_refusal_that_names_none(client, clock):
+    """Without a `Retry-After` the next wait is the one that was due anyway."""
+    respx.get(STATUS_URL).mock(side_effect=[_rate_limited(), *_statuses("completed")])
+
+    client.predictions.wait_until_done(PREDICTION_ID)
+
+    assert clock.waits == [1.0, 1.5]
+
+
+@respx.mock
+def test_wait_until_done_times_out_while_rate_limited(client, clock):
+    """A rate limit that outlasts the deadline ends as a timeout, not as itself."""
+    route = respx.get(STATUS_URL).mock(return_value=_rate_limited(retry_after=60))
+
+    with pytest.raises(ElhioTimeoutError) as exc_info:
+        client.predictions.wait_until_done(PREDICTION_ID, timeout=10)
+
+    # the wait is cut to what the deadline leaves, and the last check made as it falls
+    assert clock.waits == [1.0, 9.0]
+    assert route.call_count == 2
+    assert exc_info.value.prediction_id == PREDICTION_ID
+    assert "rate limited" in str(exc_info.value)
+
+
+@respx.mock
+def test_wait_until_done_makes_its_last_check_as_the_deadline_falls(client, clock):
+    """The whole timeout is used: the last wait is cut short, then one more check."""
+    route = respx.get(STATUS_URL).mock(
+        return_value=httpx.Response(200, json=status_response("processing"))
+    )
+
+    with pytest.raises(ElhioTimeoutError, match="processing"):
+        client.predictions.wait_until_done(PREDICTION_ID, timeout=4)
+
+    assert clock.waits == [1.0, 1.5, 1.5]
+    assert route.call_count == 3
+
+
+@respx.mock
 async def test_async_create_and_status(async_client):
     """Verify that the async client can successfully create and poll a prediction."""
     respx.post(PREDICTIONS_URL).mock(
@@ -627,6 +759,30 @@ async def test_async_wait_until_done_uses_asyncio_sleep(async_client, monkeypatc
     await async_client.predictions.wait_until_done(PREDICTION_ID, interval=0.25)
 
     assert calls == [0.25]
+
+
+@respx.mock
+async def test_async_wait_until_done_follows_the_same_waits(async_client, monkeypatch):
+    """Both clients share the waits, and the handling of a refused check."""
+    calls = []
+
+    async def _tracking_sleep(delay):
+        calls.append(delay)
+
+    monkeypatch.setattr("elhio.predictions.asyncio.sleep", _tracking_sleep)
+    route = respx.get(STATUS_URL).mock(
+        side_effect=[
+            *_statuses("processing", "processing"),
+            _rate_limited(retry_after=3),
+            *_statuses("completed"),
+        ]
+    )
+
+    result = await async_client.predictions.wait_until_done(PREDICTION_ID)
+
+    assert result.status is PredictionStatus.COMPLETED
+    assert calls == [1.0, 1.5, 2.25, 3.0]
+    assert route.call_count == 4
 
 
 @respx.mock
