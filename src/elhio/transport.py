@@ -38,8 +38,8 @@ DEFAULT_BASE_URL = "https://api.elhio.com"
 
 #: Methods replayed by default. Individual calls override this with `retry`.
 #: `POST /predictions/` opts in because a duplicate create only leaves an unused
-#: prediction, while `DELETE /runners/{id}` opts out because it tears down a live
-#: deployment.
+#: prediction, and its confirm because a repeated one answers the prediction as it is,
+#: while `DELETE /runners/{id}` opts out because it tears down a live deployment.
 _IDEMPOTENT_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "PUT", "DELETE"})
 
 #: HTTP status codes that indicate a request should be retried.
@@ -47,6 +47,9 @@ _RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 #: The maximum number of seconds to wait before replaying a failed request.
 _MAX_BACKOFF = 30.0
+
+#: The longest `Retry-After` taken from a response, in seconds: a day.
+_MAX_RETRY_AFTER = 86400.0
 
 
 @dataclass
@@ -178,17 +181,28 @@ def _raise_for_status(response: httpx.Response) -> None:
     if status == 422:
         raise ElhioValidationError(message, **kwargs)
     if status == 429:
-        retry_after = response.headers.get("retry-after")
-        raise ElhioRateLimitError(
-            message,
-            retry_after=float(retry_after)
-            if retry_after and retry_after.isdigit()
-            else None,
-            **kwargs,
-        )
+        raise ElhioRateLimitError(message, retry_after=_retry_after(response), **kwargs)
     if status >= 500:
         raise ElhioServerError(message, **kwargs)
     raise ElhioAPIError(message, **kwargs)
+
+
+def _retry_after(response: httpx.Response) -> Optional[float]:
+    """
+    Read the `Retry-After` header, when it gives whole seconds.
+
+    Args:
+        response: The failed response.
+
+    Returns:
+        The seconds, at most `_MAX_RETRY_AFTER`, or `None` without the header or for
+        another form, such as an HTTP date.
+    """
+    value = response.headers.get("retry-after")
+    # `isdigit` alone also passes digits such as `²` that `float` refuses
+    if not value or not (value.isascii() and value.isdigit()):
+        return None
+    return min(float(value), _MAX_RETRY_AFTER)
 
 
 def _backoff_delay(attempt: int, response: Optional[httpx.Response]) -> float:
@@ -206,10 +220,9 @@ def _backoff_delay(attempt: int, response: Optional[httpx.Response]) -> float:
         Full jitter spreads retries out so a fleet recovering from an outage does not
         stampede the API in lockstep.
     """
-    if response is not None:
-        retry_after = response.headers.get("retry-after")
-        if retry_after and retry_after.isdigit():
-            return min(float(retry_after), _MAX_BACKOFF)
+    retry_after = _retry_after(response) if response is not None else None
+    if retry_after is not None:
+        return min(retry_after, _MAX_BACKOFF)
     return min(2.0**attempt, _MAX_BACKOFF) * (0.5 + random.random() / 2)
 
 

@@ -71,6 +71,26 @@ def mock_full_lifecycle(status: str = "completed"):
 
 
 @respx.mock
+def test_analyze_waits_out_a_rate_limit_on_the_status(client, png):
+    """A status check the API refuses for now doesn't lose a prediction that is paid."""
+    routes = mock_full_lifecycle()
+    routes["status"].mock(
+        side_effect=[
+            httpx.Response(
+                429, json={"detail": "slow down"}, headers={"retry-after": "2"}
+            ),
+            httpx.Response(200, json=status_response("completed")),
+        ]
+    )
+
+    result = client.analyze(png)
+
+    assert result.prediction_id == PREDICTION_ID
+    assert routes["status"].call_count == 2
+    assert routes["detail"].called
+
+
+@respx.mock
 def test_analyze_runs_full_lifecycle(client, png):
     """Verify that analyze executes the complete sequence of API calls."""
     routes = mock_full_lifecycle()

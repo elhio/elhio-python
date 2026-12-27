@@ -9,11 +9,29 @@ behavior.
 from __future__ import annotations
 
 import asyncio
+import itertools
 import time
-from typing import Any, AsyncIterator, Dict, Iterator, Optional, Sequence, Union
+from typing import (
+    Any,
+    AsyncIterator,
+    Dict,
+    Iterator,
+    Optional,
+    Sequence,
+    Tuple,
+    Type,
+    Union,
+)
 from uuid import UUID
 
-from .exceptions import ElhioError, ElhioTimeoutError, PredictionFailedError
+from .exceptions import (
+    ElhioConnectionError,
+    ElhioError,
+    ElhioRateLimitError,
+    ElhioServerError,
+    ElhioTimeoutError,
+    PredictionFailedError,
+)
 from .filters import (
     MAX_LIMIT,
     DateLike,
@@ -46,8 +64,16 @@ __all__ = ["Predictions", "AsyncPredictions", "IdLike"]
 #: The base URL path for prediction endpoints.
 _BASE = "/api/v1/predictions"
 
-#: Default seconds to wait between status checks when polling a prediction.
-DEFAULT_POLL_INTERVAL = 2
+#: Seconds to wait before each status check of a prediction without a fixed interval,
+#: each wait half as long again as the one before. The last is repeated while it runs.
+_POLL_WAITS = (1.0, 1.5, 2.25, 3.375, 5.0)
+
+#: The failures of a status check that polling waits out, since the prediction runs on.
+_POLL_FAILURES: Tuple[Type[ElhioError], ...] = (
+    ElhioRateLimitError,
+    ElhioServerError,
+    ElhioConnectionError,
+)
 
 #: Default maximum seconds to wait for a prediction to complete before raising a timeout
 #: error.
@@ -174,22 +200,25 @@ class _PredictionsBase:
         add_sort(params, sort_by, sort_order, PredictionOrder)
         return params
 
-    @staticmethod
-    def _check_terminal(
-        status: PredictionStatusResponse, prediction_id: IdLike
-    ) -> Optional[PredictionStatusResponse]:
-        """
-        Return the prediction status if valid, raising on failure.
-        """
-        if status.status is PredictionStatus.COMPLETED:
-            return status
-        if status.status in (PredictionStatus.FAILED, PredictionStatus.CANCELED):
-            raise PredictionFailedError(
-                f"Prediction {prediction_id} {status.status.value}",
-                status=status.status.value,
-                prediction_id=_as_uuid(prediction_id),
-            )
-        return None
+
+def validate_poll_interval(
+    interval: Optional[float], *, field: str = "interval"
+) -> None:
+    """
+    Check a fixed polling interval.
+
+    `analyze` checks it before anything is created, so that a bad value cannot cost a
+    prediction.
+
+    Args:
+        interval: Seconds between status checks, or `None` for the growing waits.
+        field: The argument's name, for the message.
+
+    Raises:
+        ElhioError: The interval is not a positive number.
+    """
+    if interval is not None and (isinstance(interval, bool) or interval <= 0):
+        raise ElhioError(f"Invalid {field}={interval!r}. Expected a positive number")
 
 
 def _dimensions(
@@ -250,6 +279,137 @@ def _as_uuid(value: IdLike) -> Optional[UUID]:
         return UUID(str(value))
     except (ValueError, AttributeError):
         return None
+
+
+def _check_terminal(
+    status: PredictionStatusResponse, prediction_id: IdLike
+) -> Optional[PredictionStatusResponse]:
+    """
+    Return the prediction status if valid, raising on failure.
+    """
+    if status.status is PredictionStatus.COMPLETED:
+        return status
+    if status.status in (PredictionStatus.FAILED, PredictionStatus.CANCELED):
+        raise PredictionFailedError(
+            f"Prediction {prediction_id} {status.status.value}",
+            status=status.status.value,
+            prediction_id=_as_uuid(prediction_id),
+        )
+    return None
+
+
+class _Poll:
+    """
+    The waits and the deadline of one `wait_until_done`, without any I/O.
+
+    Both clients drive it the same way, so they cannot drift in when they check or give
+    up: sleep for `pause`, read the status, and pass the answer to `checked`, or the
+    error of a check that failed to `failed`.
+    """
+
+    def __init__(
+        self, prediction_id: IdLike, interval: Optional[float], timeout: float
+    ) -> None:
+        """
+        Start the clock.
+
+        Args:
+            prediction_id: The prediction being polled, for the errors that name it.
+            interval: Fixed seconds between checks, the first made at once, or `None`
+                for the waits of `_POLL_WAITS`.
+            timeout: Seconds from now until the wait gives up.
+
+        Raises:
+            ElhioError: `interval` is not a positive number.
+        """
+        validate_poll_interval(interval)
+        self._prediction_id = prediction_id
+        self._timeout = timeout
+        self._deadline = time.monotonic() + timeout
+        self._waits: Iterator[float] = (
+            itertools.chain(_POLL_WAITS, itertools.repeat(_POLL_WAITS[-1]))
+            if interval is None
+            else itertools.chain([0.0], itertools.repeat(interval))
+        )
+        self._wait = next(self._waits)
+        self._last: Optional[PredictionStatus] = None
+        self._failure: Optional[ElhioError] = None
+
+    def pause(self) -> float:
+        """
+        Return the seconds to sleep before the next status check.
+
+        Returns:
+            The wait that is due, cut to what is left before the deadline so that a last
+            check is made as it passes.
+        """
+        return max(0.0, min(self._wait, self._deadline - time.monotonic()))
+
+    def checked(
+        self, status: PredictionStatusResponse
+    ) -> Optional[PredictionStatusResponse]:
+        """
+        Take a status that was read.
+
+        Args:
+            status: What the API answered.
+
+        Returns:
+            The status once it is `completed`, or `None` while the prediction runs.
+
+        Raises:
+            PredictionFailedError: The prediction ended as `failed` or `canceled`.
+            ElhioTimeoutError: The deadline has passed and it is still running.
+        """
+        done = _check_terminal(status, self._prediction_id)
+        if done is None:
+            self._last = status.status
+            self._failure = None
+            self._expire()
+            self._wait = next(self._waits)
+        return done
+
+    def failed(self, error: ElhioError) -> None:
+        """
+        Take a status check that failed, as a 429, a 5xx or a lost connection.
+
+        The check is made again after the 429's `Retry-After`, or else after the wait
+        that is due, but never sooner than the first of `_POLL_WAITS`, so that a small
+        fixed interval cannot flood an API that is failing.
+
+        Args:
+            error: Why the check failed, one of `_POLL_FAILURES`.
+
+        Raises:
+            ElhioTimeoutError: The deadline has passed.
+        """
+        self._failure = error
+        self._expire()
+        retry_after = (
+            error.retry_after if isinstance(error, ElhioRateLimitError) else None
+        )
+        self._wait = retry_after or max(next(self._waits), _POLL_WAITS[0])
+
+    def _expire(self) -> None:
+        """
+        Raise once the deadline has passed.
+
+        Raises:
+            ElhioTimeoutError: The deadline has passed. The message names the last
+                status seen, and says so when the last check failed.
+        """
+        if time.monotonic() < self._deadline:
+            return
+        last = self._last.value if self._last is not None else "unknown"
+        if isinstance(self._failure, ElhioRateLimitError):
+            last += ", the last check was rate limited"
+        elif self._failure is not None:
+            last += ", the last check failed"
+        raise ElhioTimeoutError(
+            f"Prediction {self._prediction_id} did not complete within "
+            f"{self._timeout}s (last status: {last})",
+            prediction_id=_as_uuid(self._prediction_id),
+        )
 
 
 class Predictions(_PredictionsBase):
@@ -365,7 +525,7 @@ class Predictions(_PredictionsBase):
             ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
         data = self._transport.request(
-            "POST", f"{_BASE}/{path_segment(prediction_id)}/confirm"
+            "POST", f"{_BASE}/{path_segment(prediction_id)}/confirm", retry=True
         )
         return Prediction.model_validate(data)
 
@@ -385,8 +545,24 @@ class Predictions(_PredictionsBase):
         Raises:
             ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
+        return self._read_status(prediction_id)
+
+    def _read_status(
+        self, prediction_id: IdLike, *, retry: Optional[bool] = None
+    ) -> PredictionStatusResponse:
+        """
+        Read the status of a prediction.
+
+        Args:
+            prediction_id: The prediction to check.
+            retry: `False` for `wait_until_done`, which waits out a failed check
+                itself, within its deadline.
+
+        Returns:
+            The id and current status of the prediction.
+        """
         data = self._transport.request(
-            "GET", f"{_BASE}/{path_segment(prediction_id)}/status"
+            "GET", f"{_BASE}/{path_segment(prediction_id)}/status", retry=retry
         )
         return PredictionStatusResponse.model_validate(data)
 
@@ -525,16 +701,28 @@ class Predictions(_PredictionsBase):
         self,
         prediction_id: IdLike,
         *,
-        interval: float = DEFAULT_POLL_INTERVAL,
+        interval: Optional[float] = None,
         timeout: float = DEFAULT_POLL_TIMEOUT,
     ) -> PredictionStatusResponse:
         """
         Poll until the prediction completes.
 
+        Without `interval`, the first check comes a second after the call and each
+        further wait is half as long again, up to five seconds. Status checks are
+        limited to 50 in 10 seconds, per user or, for service accounts, per
+        organization. These waits leave room for about a dozen predictions started
+        together, and for about 25 at once only when each runs for a minute or more.
+
+        A failed check, a 429, a 5xx or a lost connection, does not end the wait: the
+        prediction runs on, so the check is made again, after the `Retry-After` of a
+        429, as long as `timeout` allows.
+
         Args:
             prediction_id: The prediction to check.
-            interval: Seconds to wait between polling requests.
-            timeout: Maximum seconds to wait before raising an error.
+            interval: Fixed seconds between checks, the first made at once. Leave it out
+                for the growing waits above.
+            timeout: Maximum seconds to wait before raising an error. The last check is
+                made as it runs out.
 
         Returns:
             The terminal status, which is always `completed`. A prediction that ended as
@@ -545,20 +733,21 @@ class Predictions(_PredictionsBase):
             PredictionFailedError: The prediction ended as `failed` or `canceled`.
             ElhioTimeoutError: The specified timeout seconds elapsed without reaching a
                 terminal status.
+            ElhioError: `interval` is not a positive number.
         """
-        deadline = time.monotonic() + timeout
+        poll = _Poll(prediction_id, interval, timeout)
         while True:
-            status = self.get_status(prediction_id)
-            done = self._check_terminal(status, prediction_id)
+            pause = poll.pause()
+            if pause > 0:
+                time.sleep(pause)
+            try:
+                status = self._read_status(prediction_id, retry=False)
+            except _POLL_FAILURES as error:
+                poll.failed(error)
+                continue
+            done = poll.checked(status)
             if done is not None:
                 return done
-            if time.monotonic() + interval >= deadline:
-                raise ElhioTimeoutError(
-                    f"Prediction {prediction_id} did not complete within {timeout}s "
-                    f"(last status: {status.status.value})",
-                    prediction_id=_as_uuid(prediction_id),
-                )
-            time.sleep(interval)
 
 
 class AsyncPredictions(_PredictionsBase):
@@ -677,7 +866,7 @@ class AsyncPredictions(_PredictionsBase):
             ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
         data = await self._transport.request(
-            "POST", f"{_BASE}/{path_segment(prediction_id)}/confirm"
+            "POST", f"{_BASE}/{path_segment(prediction_id)}/confirm", retry=True
         )
         return Prediction.model_validate(data)
 
@@ -697,8 +886,24 @@ class AsyncPredictions(_PredictionsBase):
         Raises:
             ElhioNotFoundError: Unknown prediction, or not owned by you.
         """
+        return await self._read_status(prediction_id)
+
+    async def _read_status(
+        self, prediction_id: IdLike, *, retry: Optional[bool] = None
+    ) -> PredictionStatusResponse:
+        """
+        Read the status of a prediction.
+
+        Args:
+            prediction_id: The prediction to check.
+            retry: `False` for `wait_until_done`, which waits out a failed check
+                itself, within its deadline.
+
+        Returns:
+            The id and current status of the prediction.
+        """
         data = await self._transport.request(
-            "GET", f"{_BASE}/{path_segment(prediction_id)}/status"
+            "GET", f"{_BASE}/{path_segment(prediction_id)}/status", retry=retry
         )
         return PredictionStatusResponse.model_validate(data)
 
@@ -838,7 +1043,7 @@ class AsyncPredictions(_PredictionsBase):
         self,
         prediction_id: IdLike,
         *,
-        interval: float = DEFAULT_POLL_INTERVAL,
+        interval: Optional[float] = None,
         timeout: float = DEFAULT_POLL_TIMEOUT,
     ) -> PredictionStatusResponse:
         """
@@ -846,30 +1051,33 @@ class AsyncPredictions(_PredictionsBase):
 
         Args:
             prediction_id: The prediction to check.
-            interval: Seconds to wait between polling requests.
+            interval: Fixed seconds between checks, the first made at once. Leave it out
+                for the growing waits.
             timeout: Maximum seconds to wait before raising an error.
 
         Returns:
-            The terminal status. Check `Predictions.wait_until_done` for reference.
+            The terminal status. Check `Predictions.wait_until_done` for reference,
+            including the waits and the handling of a failed check.
 
         Raises:
             PredictionFailedError: The prediction ended as `failed` or `canceled`.
             ElhioTimeoutError: The deadline passed while it was still running.
+            ElhioError: `interval` is not a positive number.
 
         Note:
             This method sleeps with `asyncio.sleep`, ensuring that waiting never blocks
             the event loop.
         """
-        deadline = time.monotonic() + timeout
+        poll = _Poll(prediction_id, interval, timeout)
         while True:
-            status = await self.get_status(prediction_id)
-            done = self._check_terminal(status, prediction_id)
+            pause = poll.pause()
+            if pause > 0:
+                await asyncio.sleep(pause)
+            try:
+                status = await self._read_status(prediction_id, retry=False)
+            except _POLL_FAILURES as error:
+                poll.failed(error)
+                continue
+            done = poll.checked(status)
             if done is not None:
                 return done
-            if time.monotonic() + interval >= deadline:
-                raise ElhioTimeoutError(
-                    f"Prediction {prediction_id} did not complete within {timeout}s "
-                    f"(last status: {status.status.value})",
-                    prediction_id=_as_uuid(prediction_id),
-                )
-            await asyncio.sleep(interval)
