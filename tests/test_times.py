@@ -4,8 +4,7 @@ Tests for datetime handling: times read from the API and date filters sent to it
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import UTC, date, datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -21,7 +20,7 @@ from .conftest import (
 )
 
 PREDICTIONS_URL = f"{BASE_URL}/api/v1/predictions"
-BERLIN = ZoneInfo("Europe/Berlin")
+BERLIN = timezone(timedelta(hours=2))
 
 # 07:00 UTC, which is 09:00 in Berlin
 MADE = datetime(2026, 10, 21, 7, 0, tzinfo=UTC)
