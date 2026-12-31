@@ -340,13 +340,18 @@ def add_datetime(params: Dict[str, Any], name: str, value: Optional[DateLike]) -
             `None` leaves the field unfiltered.
 
     Note:
-        Strings pass through untouched, meaning an offset the caller supplied is
-        preserved. A naive `datetime` is sent without an offset, which the server reads
-        as UTC.
+        An aware `datetime` keeps its offset, and a naive one is sent as UTC. A `date`
+        is sent as its day, which the API reads as the whole UTC day. Strings pass
+        through untouched.
     """
     if value is None:
         return
-    if isinstance(value, (datetime, date)):
+    # datetime is a subclass of date, so it has to be tested first
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=UTC)
+        params[name] = value.isoformat()
+    elif isinstance(value, date):
         params[name] = value.isoformat()
     else:
         params[name] = str(value)

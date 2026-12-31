@@ -58,9 +58,14 @@ def jpeg_bytes() -> bytes:
     return b"\xff\xd8\xff\xe0" + b"\x00" * 16
 
 
+def api_time(moment: datetime) -> str:
+    """Format a datetime as an ISO-8601 UTC string ending in `Z`."""
+    return moment.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
 def _now() -> str:
-    """Return the current UTC time as an ISO-8601 string."""
-    return datetime.now(UTC).isoformat()
+    """Return the current UTC time as an ISO-8601 string ending in `Z`."""
+    return api_time(datetime.now(UTC))
 
 
 def create_response(**overrides: Any) -> Dict[str, Any]:
@@ -293,7 +298,7 @@ def share_response(**overrides: Any) -> Dict[str, Any]:
     payload: Dict[str, Any] = {
         "id": str(SHARE_ID),
         "created_at": _now(),
-        "expired_at": (datetime.now(UTC) + timedelta(days=7)).isoformat(),
+        "expired_at": api_time(datetime.now(UTC) + timedelta(days=7)),
         "prediction_id": str(PREDICTION_ID),
         "target_id": str(TARGET_ID),
         "expires_in": 7,
