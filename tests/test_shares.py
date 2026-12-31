@@ -37,6 +37,7 @@ from .conftest import (
     SHARE_ID,
     TARGET_ID,
     USER_ID,
+    api_time,
     detail_response,
     page_response,
     share_response,
@@ -221,7 +222,7 @@ def test_enum_member_accepted(client):
 
 def _share(expired_at: datetime) -> Share:
     """Build a mock Share model instance with a specified expiration timestamp."""
-    return Share.model_validate(share_response(expired_at=expired_at.isoformat()))
+    return Share.model_validate(share_response(expired_at=api_time(expired_at)))
 
 
 def test_is_expired_reflects_expired_at():

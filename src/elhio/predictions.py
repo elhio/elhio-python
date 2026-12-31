@@ -605,11 +605,13 @@ class Predictions(_PredictionsBase):
                 `organization_id`, and the API will apply both.
             organization_id: Only this organization's predictions.
             space_id: Only predictions in this space.
-            start_date: A `datetime`, `date`, or an ISO-8601 string. The API keeps only
-                one year of history. Anything older is rejected locally before the
-                request is sent. Omitting it defaults to exactly one year ago. A naive
-                datetime is interpreted as UTC to match the server.
-            end_date: Accepts the same types as start_date. Defaults to now.
+            start_date: Only predictions made at or after this, given as a `datetime`, a
+                `date`, or an ISO-8601 string. A value without a time zone is taken as
+                UTC, and a `date` as its whole UTC day. The API keeps only one year of
+                history. Anything older is rejected locally before the request is sent.
+                Omitting it defaults to exactly one year ago.
+            end_date: Only predictions made at or before this. Accepts the same types as
+                start_date. Defaults to now.
             statuses: Keep only predictions with these statuses.
             sort_by: `"created_at"`, `"updated_at"`, or `"status"`. Server default:
                 `created_at`.
@@ -657,11 +659,13 @@ class Predictions(_PredictionsBase):
                 `organization_id`, and the API will apply both.
             organization_id: Only this organization's predictions.
             space_id: Only predictions in this space.
-            start_date: A `datetime`, `date`, or an ISO-8601 string. The API keeps only
-                one year of history. Anything older is rejected locally before the
-                request is sent. Omitting it defaults to exactly one year ago. A naive
-                datetime is interpreted as UTC to match the server.
-            end_date: Accepts the same types as start_date. Defaults to now.
+            start_date: Only predictions made at or after this, given as a `datetime`, a
+                `date`, or an ISO-8601 string. A value without a time zone is taken as
+                UTC, and a `date` as its whole UTC day. The API keeps only one year of
+                history. Anything older is rejected locally before the request is sent.
+                Omitting it defaults to exactly one year ago.
+            end_date: Only predictions made at or before this. Accepts the same types as
+                start_date. Defaults to now.
             statuses: Keep only predictions with these statuses.
             sort_by: `"created_at"`, `"updated_at"`, or `"status"`. Server default:
                 `created_at`.
@@ -948,11 +952,13 @@ class AsyncPredictions(_PredictionsBase):
                 `organization_id`, and the API will apply both.
             organization_id: Only this organization's predictions.
             space_id: Only predictions in this space.
-            start_date: A `datetime`, `date`, or an ISO-8601 string. The API keeps only
-                one year of history. Anything older is rejected locally before the
-                request is sent. Omitting it defaults to exactly one year ago. A naive
-                datetime is interpreted as UTC to match the server.
-            end_date: Accepts the same types as start_date. Defaults to now.
+            start_date: Only predictions made at or after this, given as a `datetime`, a
+                `date`, or an ISO-8601 string. A value without a time zone is taken as
+                UTC, and a `date` as its whole UTC day. The API keeps only one year of
+                history. Anything older is rejected locally before the request is sent.
+                Omitting it defaults to exactly one year ago.
+            end_date: Only predictions made at or before this. Accepts the same types as
+                start_date. Defaults to now.
             statuses: Keep only predictions with these statuses.
             sort_by: `"created_at"`, `"updated_at"`, or `"status"`. Server default:
                 `created_at`.
@@ -1000,11 +1006,13 @@ class AsyncPredictions(_PredictionsBase):
                 `organization_id`, and the API will apply both.
             organization_id: Only this organization's predictions.
             space_id: Only predictions in this space.
-            start_date: A `datetime`, `date`, or an ISO-8601 string. The API keeps only
-                one year of history. Anything older is rejected locally before the
-                request is sent. Omitting it defaults to exactly one year ago. A naive
-                datetime is interpreted as UTC to match the server.
-            end_date: Accepts the same types as start_date. Defaults to now.
+            start_date: Only predictions made at or after this, given as a `datetime`, a
+                `date`, or an ISO-8601 string. A value without a time zone is taken as
+                UTC, and a `date` as its whole UTC day. The API keeps only one year of
+                history. Anything older is rejected locally before the request is sent.
+                Omitting it defaults to exactly one year ago.
+            end_date: Only predictions made at or before this. Accepts the same types as
+                start_date. Defaults to now.
             statuses: Keep only predictions with these statuses.
             sort_by: `"created_at"`, `"updated_at"`, or `"status"`. Server default:
                 `created_at`.

@@ -3,6 +3,8 @@ Typed models for the Elhio API.
 
 These models mirror the server's OpenAPI schemas (`/api/v1/openapi.json`). Every model
 ignores unknown fields so that additive backend changes never break the client.
+
+Every `datetime` a model holds is aware and in UTC.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ from enum import Enum
 from typing import Any, Dict, Generic, Iterator, List, Optional, Type, TypeVar, Union
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .exceptions import ElhioError
 
@@ -74,9 +76,30 @@ class _Base(BaseModel):
 
     Unknown fields are ignored rather than rejected. This ensures a backend that starts
     sending a new key does not break a client released before that key existed.
+
+    Every `datetime` field holds an aware value in UTC.
     """
 
     model_config = ConfigDict(extra="ignore")
+
+    @field_validator("*", mode="after")
+    @classmethod
+    def _times_in_utc(cls, value: Any) -> Any:
+        """
+        Give every time as an aware `datetime` in UTC.
+
+        Args:
+            value: A field's validated value, of any type.
+
+        Returns:
+            A `datetime` moved to UTC, one without a zone being taken as UTC. Any other
+            value is returned as it is.
+        """
+        if not isinstance(value, datetime):
+            return value
+        if value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)
 
 
 class PredictionStatus(str, Enum):
@@ -638,7 +661,7 @@ class Prediction(_PredictionOwner):
     Attributes:
         id: Server-assigned identifier.
         status: Where the run has got to.
-        created_at: When it was created.
+        created_at: When it was created, in UTC.
         space_id: The space it belongs to, or `None` for a lab's prediction.
         lab_id: The lab it belongs to, or `None` for a space's prediction.
         space_name: That space display name.
@@ -699,8 +722,8 @@ class PredictionDetail(_PredictionOwner):
     Attributes:
         id: Server-assigned identifier.
         status: Where the run has got to.
-        created_at: When it was created.
-        updated_at: When it last changed status.
+        created_at: When it was created, in UTC.
+        updated_at: When it last changed status, in UTC.
         space_id: The space it belongs to, or `None` for a lab's prediction.
         lab_id: The lab it belongs to, or `None` for a space's prediction.
         predictor_id: The model that processed it.
@@ -717,9 +740,9 @@ class PredictionDetail(_PredictionOwner):
         media_url: A signed link to the sanitized media while it is stored. It is
             `None` for a prediction whose media is not kept, and once the files are
             gone.
-        media_expires_at: When the prediction's files are deleted, for one whose media
-            is not kept. It is `None` for one whose media is kept, and once the files
-            are gone.
+        media_expires_at: When the prediction's files are deleted, in UTC, for one
+            whose media is not kept. It is `None` for one whose media is kept, and once
+            the files are gone.
         space_name: The space display name.
         lab_name: The lab display name.
         predictor_name: The predictor display name.
@@ -772,7 +795,7 @@ class Space(_Base):
     Attributes:
         id: Server-assigned identifier. This is what `ELHIO_SPACE_ID` holds.
         status: Lifecycle status. Only `ACTIVE` is ever returned.
-        created_at: When the space was created.
+        created_at: When the space was created, in UTC.
         name: Display name consisting of 3-50 characters.
         description: Longer description when one was set.
         slug: URL-safe form of the name.
@@ -894,7 +917,7 @@ class Reaction(_Base):
 
     Attributes:
         id: Server-assigned identifier.
-        created_at: When the feedback was recorded.
+        created_at: When the feedback was recorded, in UTC.
         prediction_id: The prediction being commented on.
         target_id: Which target result the feedback concerns.
         is_positive: `True` if the detection was right.
@@ -929,7 +952,7 @@ class SpaceDetail(_Base):
     Attributes:
         id: Server-assigned identifier.
         status: Lifecycle status. Only `ACTIVE` is ever returned.
-        created_at: When the space was created.
+        created_at: When the space was created, in UTC.
         name: Display name consisting of 3-50 characters.
         description: Longer description when one was set.
         slug: URL-safe form of the name.
@@ -999,8 +1022,8 @@ class Share(_Base):
 
     Attributes:
         id: Server-assigned identifier.
-        created_at: When the link was created.
-        expired_at: When it stops working. See `is_expired`.
+        created_at: When the link was created, in UTC.
+        expired_at: When it stops working, in UTC. See `is_expired`.
         prediction_id: The prediction being shared.
         target_id: Which target result the link shows.
         space_name: The owning space display name.
@@ -1031,14 +1054,9 @@ class Share(_Base):
         accepts `active` or `expired` as a filter.
 
         Returns:
-            `True` once the expiry has passed. A naive `expired_at` is read as UTC,
-            matching the server.
+            `True` once the expiry has passed.
         """
-        deadline = self.expired_at
-        if deadline.tzinfo is None:
-            # match the server, which works in UTC
-            deadline = deadline.replace(tzinfo=UTC)
-        return deadline <= datetime.now(UTC)
+        return self.expired_at <= datetime.now(UTC)
 
 
 class Runner(_Base):
@@ -1050,9 +1068,9 @@ class Runner(_Base):
         status: Where the deployment has got to. May be `TERMINATED`, which cannot be
             used as a filter.
         deployment: Whether Elhio runs it or you do.
-        created_at: When the runner was created.
-        terminated_at: When it was torn down, or `None` while it lives.
-        last_heartbeat_at: When it last reported in, or `None` before it did.
+        created_at: When the runner was created, in UTC.
+        terminated_at: When it was torn down, in UTC, or `None` while it lives.
+        last_heartbeat_at: When it last reported, in UTC, or `None` before it did.
         name: Display name.
         slug: URL-safe form of the name.
         url_id: Short public identifier used in web links.
@@ -1185,8 +1203,8 @@ class DetectionResult(_Base):
             empty for a local run. See `picture_url`.
         media_url: A signed link to the sanitized media while Elhio stores it. It is
             `None` for a local run and for a prediction whose media is not kept.
-        media_expires_at: When Elhio deletes the prediction's files, for one whose
-            media is not kept. It is `None` for a local run.
+        media_expires_at: When Elhio deletes the prediction's files, in UTC, for one
+            whose media is not kept. It is `None` for a local run.
     """
 
     engine: Engine
